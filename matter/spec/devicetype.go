@@ -583,6 +583,7 @@ func validateDeviceTypes(spec *Specification) {
 		crcv := make(conformanceValidation)
 		for _, cr := range dt.ClusterRequirements {
 			validateQuality(spec, cr, cr.Quality)
+			validateConformance(spec, cr, cr.Conformance)
 			if cr.Cluster == nil {
 				continue
 			}
@@ -597,18 +598,34 @@ func validateDeviceTypes(spec *Specification) {
 		crcv.check(spec)
 		ercv := make(conformanceValidation)
 		for _, er := range dt.ElementRequirements {
+			validateConformance(spec, er, er.Conformance)
+			validateConstraint(spec, er, er.Constraint)
 			validateAccess(spec, er, er.Access)
 			validateQuality(spec, er, er.Quality)
 			validateElementRequirement(spec, dt, er, referencedClusters)
 			ercv.add(er, er.Conformance)
 		}
 		ercv.check(spec)
-		for _, dcr := range dt.ComposedDeviceTypeClusterRequirements {
-			validateQuality(spec, dcr, dcr.Quality)
+		for _, dtr := range dt.DeviceTypeRequirements {
+			validateConformance(spec, dtr, dtr.Conformance)
+			validateConstraint(spec, dtr, dtr.Constraint)
+		}
+		for _, cr := range dt.ConditionRequirements {
+			validateConformance(spec, cr, cr.Conformance)
+		}
+		for _, tr := range dt.TagRequirements {
+			validateConformance(spec, tr, tr.Conformance)
+			validateConstraint(spec, tr, tr.Constraint)
+		}
+		for _, dtcr := range dt.ComposedDeviceTypeClusterRequirements {
+			validateQuality(spec, dtcr, dtcr.Quality)
+			validateConformance(spec, dtcr, dtcr.Conformance)
 		}
 		cdercv := make(conformanceValidation)
 		for _, der := range dt.ComposedDeviceTypeElementRequirements {
 			if der.ElementRequirement != nil {
+				validateConformance(spec, der.ElementRequirement, der.ElementRequirement.Conformance)
+				validateConstraint(spec, der.ElementRequirement, der.ElementRequirement.Constraint)
 				validateQuality(spec, der.ElementRequirement, der.ElementRequirement.Quality)
 			}
 			if der.DeviceType == nil {
@@ -619,6 +636,10 @@ func validateDeviceTypes(spec *Specification) {
 			cdercv.add(der.ElementRequirement, der.ElementRequirement.Conformance)
 		}
 		cdercv.check(spec)
+		for _, dttr := range dt.ComposedDeviceTagRequirements {
+			validateConformance(spec, dttr.TagRequirement, dttr.TagRequirement.Conformance)
+			validateConstraint(spec, dttr.TagRequirement, dttr.TagRequirement.Constraint)
+		}
 	}
 }
 
