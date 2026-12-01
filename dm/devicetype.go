@@ -4,17 +4,37 @@ import (
 	"bytes"
 	"fmt"
 	"log/slog"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/beevik/etree"
 	"github.com/project-chip/alchemy/asciidoc"
-	"github.com/project-chip/alchemy/internal"
 	"github.com/project-chip/alchemy/matter"
 	"github.com/project-chip/alchemy/matter/conformance"
+	"github.com/project-chip/alchemy/matter/spec"
 	"github.com/project-chip/alchemy/matter/types"
 )
+
+type deviceTypeRequirements struct {
+	requirement           *matter.DeviceTypeRequirement
+	clusterRequirements   []*matter.DeviceTypeClusterRequirement
+	conditionRequirements []*matter.ConditionRequirement
+	elementRequirements   []*matter.DeviceTypeElementRequirement
+	tagRequirements       []*matter.DeviceTypeTagRequirement
+}
+
+type requiredDeviceTypes map[*matter.DeviceType]*deviceTypeRequirements
+
+func (rdt requiredDeviceTypes) require(dt *matter.DeviceType) *deviceTypeRequirements {
+	dtr, ok := rdt[dt]
+	if !ok {
+		dtr = &deviceTypeRequirements{}
+		rdt[dt] = dtr
+	}
+	return dtr
+}
 
 func getDeviceTypePath(dmRoot string, path asciidoc.Path, deviceTypeName string) string {
 	p := path.Base()
@@ -25,7 +45,7 @@ func getDeviceTypePath(dmRoot string, path asciidoc.Path, deviceTypeName string)
 	return filepath.Join(dmRoot, fmt.Sprintf("/device_types/%s.xml", file))
 }
 
-func renderDeviceType(deviceType *matter.DeviceType) (output string, err error) {
+func renderDeviceType(spec *spec.Specification, deviceType *matter.DeviceType) (output string, err error) {
 	x := etree.NewDocument()
 
 	x.CreateProcInst("xml", `version="1.0"`)
@@ -50,7 +70,7 @@ func renderDeviceType(deviceType *matter.DeviceType) (output string, err error) 
 			rev.CreateAttr("summary", scrubDescription(r.Description))
 		}
 	}
-	if deviceType.Class != "" || deviceType.Scope != "" {
+	if deviceType.Class != "" || deviceType.Scope != "" || deviceType.SupersetOf != "" {
 		class := c.CreateElement("classification")
 		if deviceType.SupersetOf != "" {
 			class.CreateAttr("superset", deviceType.SupersetOf)
@@ -67,146 +87,255 @@ func renderDeviceType(deviceType *matter.DeviceType) (output string, err error) 
 		conditions := c.CreateElement("conditions")
 		for _, condition := range deviceType.Conditions {
 			cx := conditions.CreateElement("condition")
+			if condition.ID.Valid() {
+				cx.CreateAttr("id", condition.ID.HexString())
+			}
 			cx.CreateAttr("name", condition.Feature)
 			cx.CreateAttr("summary", scrubDescription(condition.Description))
 		}
 	}
 
-	if len(deviceType.ConditionRequirements) > 0 {
-		reqs := make(map[*matter.DeviceType][]*matter.ConditionRequirement)
-		for _, cr := range deviceType.ConditionRequirements {
-			if cr.Condition != nil && cr.DeviceType != nil {
-				reqs[cr.DeviceType] = append(reqs[cr.DeviceType], cr)
-			}
+	dtrs := make(requiredDeviceTypes)
+
+	for _, cr := range deviceType.ConditionRequirements {
+		if cr.Condition == nil || cr.DeviceType == nil {
+			continue
 		}
-		if len(reqs) > 0 {
-			cre := c.CreateElement("conditionRequirements")
-			for dt := range internal.IterateMapAlphabetically(reqs, func(dt *matter.DeviceType) string {
-				return dt.Name
-			}) {
-				dte := cre.CreateElement("deviceType")
-				if dt.ID.Valid() {
-					dte.CreateAttr("id", dt.ID.HexString())
-				}
-				dte.CreateAttr("name", dt.Name)
-				for _, cr := range reqs[dt] {
-					cre := dte.CreateElement("conditionRequirement")
-					cre.CreateAttr("name", cr.Condition.Feature)
-					err = renderConformanceElement(cr.Conformance, cre, nil)
-					if err != nil {
-						return
-					}
-				}
-			}
-		}
+		dtr := dtrs.require(cr.DeviceType)
+		dtr.conditionRequirements = append(dtr.conditionRequirements, cr)
 	}
 
-	if len(deviceType.ClusterRequirements) > 0 {
-		cx := c.CreateElement("clusters")
-		reqs := make([]*matter.ClusterRequirement, len(deviceType.ClusterRequirements))
-		copy(reqs, deviceType.ClusterRequirements)
-		slices.SortStableFunc(reqs, sortClusterRequirements)
-		for _, cr := range reqs {
-			err = renderClusterRequirement(cx, deviceType, cr.Cluster, cr.ClusterRef, cr.Interface, cr.Quality, cr.Conformance)
-			if err != nil {
-				return
-			}
+	for _, dr := range deviceType.DeviceTypeRequirements {
+		if dr.DeviceType == nil {
+			continue
 		}
+		dtr := dtrs.require(dr.DeviceType)
+		dtr.requirement = dr
 	}
-
-	type deviceTypeRequirements struct {
-		clusterRequirements []*matter.DeviceTypeClusterRequirement
-		elementRequirements map[*matter.Cluster][]*matter.ElementRequirement
-	}
-
-	dtrs := make(map[*matter.DeviceType]*deviceTypeRequirements)
 
 	for _, cr := range deviceType.ComposedDeviceTypeClusterRequirements {
-		if cr.DeviceType == nil {
-			continue
-		}
-		if cr.Cluster == nil {
-			continue
-		}
-
-		dtr, ok := dtrs[cr.DeviceType]
-		if !ok {
-			dtr = &deviceTypeRequirements{}
-			dtrs[cr.DeviceType] = dtr
-		}
+		dtr := dtrs.require(cr.DeviceType)
 		dtr.clusterRequirements = append(dtr.clusterRequirements, cr)
 	}
 
 	for _, er := range deviceType.ComposedDeviceTypeElementRequirements {
-		if er.DeviceType == nil {
-			continue
-		}
-		if er.ElementRequirement.Cluster == nil {
-			continue
-		}
-		dtr, ok := dtrs[er.DeviceType]
-		if !ok {
-			continue
-		}
-		if dtr.elementRequirements == nil {
-			dtr.elementRequirements = make(map[*matter.Cluster][]*matter.ElementRequirement)
-		}
-		dtr.elementRequirements[er.ElementRequirement.Cluster] = append(dtr.elementRequirements[er.ElementRequirement.Cluster], er.ElementRequirement)
-
+		dtr := dtrs.require(er.DeviceType)
+		dtr.elementRequirements = append(dtr.elementRequirements, er)
 	}
 
-	if len(dtrs) > 0 {
-		cx := c.CreateElement("composedDeviceTypes")
-		deviceTypes := make([]*matter.DeviceType, 0, len(dtrs))
-		for _, dtr := range dtrs {
-			deviceTypes = append(deviceTypes, dtr.clusterRequirements[0].DeviceType)
+	for _, tr := range deviceType.ComposedDeviceTagRequirements {
+		dtr := dtrs.require(tr.DeviceType)
+		dtr.tagRequirements = append(dtr.tagRequirements, tr)
+	}
+
+	requiredClusters := make(map[*matter.Cluster][]*matter.ClusterRequirement)
+	requiredElements := make(map[*matter.ClusterRequirement][]*matter.ElementRequirement)
+	for _, cr := range deviceType.ClusterRequirements {
+		if cr.Cluster == nil {
+			continue
 		}
-		slices.SortStableFunc(deviceTypes, func(a, b *matter.DeviceType) int {
-			return strings.Compare(a.Name, b.Name)
-		})
-		for _, dt := range deviceTypes {
-			dtr, ok := dtrs[dt]
-			if !ok {
+		requiredClusters[cr.Cluster] = append(requiredClusters[cr.Cluster], cr)
+	}
+	for _, er := range deviceType.ElementRequirements {
+		if er.Cluster == nil {
+			continue
+		}
+		crs, ok := requiredClusters[er.Cluster]
+		if ok {
+			var serverRequirement *matter.ClusterRequirement
+			for _, cr := range crs {
+				if cr.Interface == matter.InterfaceServer {
+					serverRequirement = cr
+					break
+				}
+			}
+			if serverRequirement != nil {
+				requiredElements[serverRequirement] = append(requiredElements[serverRequirement], er)
 				continue
 			}
+		}
+
+		if er.ClusterRequirement != nil && er.Cluster != nil {
+			requiredClusters[er.Cluster] = append(requiredClusters[er.Cluster], er.ClusterRequirement)
+			requiredElements[er.ClusterRequirement] = append(requiredElements[er.ClusterRequirement], er)
+			continue
+		}
+
+		// This is a cluster that isn't referred to by the cluster requirements
+		// We'll make one up for the purposes of rendering the XML
+		cr := &matter.ClusterRequirement{
+			Cluster:     er.Cluster,
+			ClusterRef:  er.ClusterRef,
+			Conformance: er.ClusterRequirement.Conformance,
+			Interface:   matter.InterfaceServer,
+		}
+		requiredClusters[er.Cluster] = append(requiredClusters[er.Cluster], cr)
+		requiredElements[cr] = append(requiredElements[cr], er)
+	}
+
+	if len(requiredClusters) > 0 {
+		cx := c.CreateElement("clusters")
+		reqs := make([]*matter.ClusterRequirement, 0, len(requiredClusters))
+		for _, cr := range requiredClusters {
+			reqs = append(reqs, cr...)
+		}
+		slices.SortStableFunc(reqs, sortClusterRequirements)
+		for _, cr := range reqs {
+			err = renderClusterRequirement(cx, deviceType, cr.Cluster, cr.ClusterRef, cr.Interface, cr.Quality, cr.Conformance, requiredElements[cr])
+			if err != nil {
+				return
+			}
+		}
+	}
+
+	directRequirements := dtrs[deviceType]
+
+	if directRequirements != nil {
+		if len(directRequirements.conditionRequirements) > 0 {
+			cre := c.CreateElement("conditionRequirements")
+			for _, cr := range directRequirements.conditionRequirements {
+				err = renderConditionRequirement(cre, cr)
+				if err != nil {
+					return
+				}
+			}
+		}
+	}
+
+	var tagRequirements []*matter.TagRequirement
+	for _, tr := range deviceType.TagRequirements {
+		if tr.Namespace == nil || tr.SemanticTag == nil {
+			continue
+		}
+		tagRequirements = append(tagRequirements, tr)
+	}
+	if len(tagRequirements) > 0 {
+		err = renderTagRequirements(c, tagRequirements)
+		if err != nil {
+			return
+		}
+	}
+
+	deviceTypes := make([]*matter.DeviceType, 0, len(dtrs))
+	for dt := range dtrs {
+		if dt == deviceType {
+			continue
+		}
+		deviceTypes = append(deviceTypes, dt)
+	}
+	slices.SortStableFunc(deviceTypes, func(a, b *matter.DeviceType) int {
+		return strings.Compare(a.Name, b.Name)
+	})
+
+	if len(deviceTypes) > 0 {
+		cx := c.CreateElement("composedDeviceTypes")
+		for _, dt := range deviceTypes {
 			dte := cx.CreateElement("deviceType")
+			dtr := dtrs[dt]
 			if dt.ID.Valid() {
 				dte.CreateAttr("deviceTypeId", dt.ID.HexString())
 			}
 			dte.CreateAttr("deviceTypeName", dt.Name)
-			if len(dtr.clusterRequirements) > 0 {
-				crx := dte.CreateElement("clusterRequirements")
-				reqs := make([]*matter.DeviceTypeClusterRequirement, len(dtr.clusterRequirements))
-				copy(reqs, dtr.clusterRequirements)
-				slices.SortStableFunc(reqs, func(a, b *matter.DeviceTypeClusterRequirement) int {
-					cmp := a.Cluster.ID.Compare(b.Cluster.ID)
-					if cmp != 0 {
-						return cmp
-					}
-					return a.Interface.Compare(b.Interface)
-				})
-				for _, cr := range reqs {
-					err = renderClusterRequirement(crx, dt, cr.Cluster, cr.ClusterRef, matter.InterfaceUnknown, cr.Quality, cr.Conformance)
+			var location matter.DeviceTypeRequirementLocation
+			if dtr.requirement != nil {
+				location = dtr.requirement.Location
+				if dtr.requirement.AllowsSuperset {
+					dte.CreateAttr("allowSuperset", "true")
+				}
+				renderConformanceElement(dtr.requirement.Conformance, dte, dt)
+				renderConstraint(dtr.requirement.Constraint, nil, dte, dtr.requirement)
+			} else {
+				// No direct requirement; either Root or Base Device Type
+				switch dt {
+				case spec.BaseDeviceType:
+					location = matter.DeviceTypeRequirementLocationDeviceEndpoint
+				case spec.RootNodeDeviceType:
+					location = matter.DeviceTypeRequirementLocationRootEndpoint
+
+				}
+			}
+
+			switch location {
+			case matter.DeviceTypeRequirementLocationDeviceEndpoint:
+				dte.CreateAttr("location", "device")
+			case matter.DeviceTypeRequirementLocationRootEndpoint:
+				dte.CreateAttr("location", "root")
+			case matter.DeviceTypeRequirementLocationChildEndpoint:
+				dte.CreateAttr("location", "child")
+			case matter.DeviceTypeRequirementLocationDescendantEndpoint:
+				dte.CreateAttr("location", "descendant")
+			}
+
+			if len(dtr.conditionRequirements) > 0 {
+				cre := dte.CreateElement("conditionRequirements")
+				for _, cr := range dtr.conditionRequirements {
+					err = renderConditionRequirement(cre, cr)
 					if err != nil {
 						return
 					}
 				}
 			}
-		}
-
-	}
-
-	if len(deviceType.ComposedDeviceTypeClusterRequirements) > 0 {
-		cx := c.CreateElement("composedDeviceTypes")
-		reqs := make([]*matter.ClusterRequirement, len(deviceType.ClusterRequirements))
-		copy(reqs, deviceType.ClusterRequirements)
-		slices.SortStableFunc(reqs, sortClusterRequirements)
-		for _, cr := range reqs {
-			err = renderClusterRequirement(cx, deviceType, cr.Cluster, cr.ClusterRef, cr.Interface, cr.Quality, cr.Conformance)
-			if err != nil {
-				return
+			requiredDeviceClusters := make(map[*matter.Cluster]*matter.DeviceTypeClusterRequirement)
+			requiredDeviceElements := make(map[*matter.DeviceTypeClusterRequirement][]*matter.ElementRequirement)
+			for _, cr := range dtr.clusterRequirements {
+				if cr.Cluster == nil {
+					continue
+				}
+				requiredDeviceClusters[cr.Cluster] = cr
+				requiredDeviceElements[cr] = nil
+			}
+			for _, er := range dtr.elementRequirements {
+				if er.ElementRequirement.Cluster == nil {
+					continue
+				}
+				dcr, ok := requiredDeviceClusters[er.ElementRequirement.Cluster]
+				if ok {
+					requiredDeviceElements[dcr] = append(requiredDeviceElements[dcr], er.ElementRequirement)
+					continue
+				}
+				// This is a cluster that isn't referred to by the cluster requirements on composed devices section
+				// We'll make one up for the purposes of rendering the XML
+				dcr = &matter.DeviceTypeClusterRequirement{
+					Cluster:     er.ElementRequirement.Cluster,
+					ClusterRef:  er.ElementRequirement.ClusterRef,
+					Conformance: er.ElementRequirement.ClusterRequirement.Conformance,
+				}
+				requiredDeviceClusters[er.ElementRequirement.Cluster] = dcr
+				requiredDeviceElements[dcr] = append(requiredDeviceElements[dcr], er.ElementRequirement)
+			}
+			if len(requiredDeviceClusters) > 0 {
+				cre := dte.CreateElement("clusterRequirements")
+				rcs := slices.Collect(maps.Keys(requiredDeviceClusters))
+				slices.SortStableFunc(rcs, func(a *matter.Cluster, b *matter.Cluster) int {
+					if a.ID != nil && b.ID != nil {
+						return a.ID.Compare(b.ID)
+					}
+					return strings.Compare(a.Name, b.Name)
+				})
+				for _, c := range rcs {
+					dcr := requiredDeviceClusters[c]
+					ers := requiredDeviceElements[dcr]
+					err = renderClusterRequirement(cre, dt, dcr.Cluster, dcr.ClusterRef, matter.InterfaceUnknown, dcr.Quality, dcr.Conformance, ers)
+					if err != nil {
+						return
+					}
+				}
+			}
+			var tagRequirements []*matter.TagRequirement
+			for _, tr := range dtr.tagRequirements {
+				if tr.TagRequirement.Namespace == nil || tr.TagRequirement.SemanticTag == nil {
+					continue
+				}
+				tagRequirements = append(tagRequirements, tr.TagRequirement)
+			}
+			if len(tagRequirements) > 0 {
+				err = renderTagRequirements(dte, tagRequirements)
+				if err != nil {
+					return
+				}
 			}
 		}
+
 	}
 
 	x.Indent(2)
@@ -217,7 +346,43 @@ func renderDeviceType(deviceType *matter.DeviceType) (output string, err error) 
 	return
 }
 
-func renderClusterRequirement(parent *etree.Element, deviceType *matter.DeviceType, cluster *matter.Cluster, clusterRef matter.EntityReference, iface matter.Interface, quality matter.QualityValue, conformance conformance.Conformance) (err error) {
+func renderTagRequirements(parent *etree.Element, tagRequirements []*matter.TagRequirement) (err error) {
+	cx := parent.CreateElement("tagRequirements")
+	slices.SortStableFunc(tagRequirements, func(a *matter.TagRequirement, b *matter.TagRequirement) int {
+		if a.Namespace != b.Namespace {
+			return strings.Compare(a.Namespace.Name, b.Namespace.Name)
+		}
+		return strings.Compare(a.SemanticTag.Name, b.SemanticTag.Name)
+	})
+	for _, tr := range tagRequirements {
+		tx := cx.CreateElement("tag")
+		tx.CreateAttr("namespace", tr.Namespace.Name)
+		tx.CreateAttr("namespaceId", tr.Namespace.ID.HexString())
+		tx.CreateAttr("tag", tr.SemanticTag.Name)
+		tx.CreateAttr("tagId", tr.SemanticTag.ID.HexString())
+		err = renderConstraint(tr.Constraint, nil, tx, nil)
+		if err != nil {
+			return
+		}
+		err = renderConformanceElement(tr.Conformance, tx, nil)
+		if err != nil {
+			return
+		}
+	}
+	return
+}
+
+func renderConditionRequirement(parent *etree.Element, cr *matter.ConditionRequirement) (err error) {
+	cre := parent.CreateElement("conditionRequirement")
+	if cr.Condition.ID.Valid() {
+		cre.CreateAttr("id", cr.Condition.ID.HexString())
+	}
+	cre.CreateAttr("name", cr.Condition.Feature)
+	err = renderConformanceElement(cr.Conformance, cre, nil)
+	return
+}
+
+func renderClusterRequirement(parent *etree.Element, deviceType *matter.DeviceType, cluster *matter.Cluster, clusterRef matter.EntityReference, iface matter.Interface, quality matter.QualityValue, conformance conformance.Conformance, elementRequirements []*matter.ElementRequirement) (err error) {
 	clx := parent.CreateElement("cluster")
 	if cluster != nil {
 		clx.CreateAttr("id", cluster.ID.HexString())
@@ -238,7 +403,7 @@ func renderClusterRequirement(parent *etree.Element, deviceType *matter.DeviceTy
 	if err != nil {
 		return
 	}
-	err = renderElementRequirements(deviceType, clusterRef, clx)
+	err = renderElementRequirements(deviceType, elementRequirements, clusterRef, clx)
 	if err != nil {
 		return
 	}
@@ -259,12 +424,12 @@ type commandRequirement struct {
 	fields      []*matter.ElementRequirement
 }
 
-func renderElementRequirements(deviceType *matter.DeviceType, clusterRef matter.EntityReference, clx *etree.Element) (err error) {
+func renderElementRequirements(deviceType *matter.DeviceType, elementRequirements []*matter.ElementRequirement, clusterRef matter.EntityReference, clx *etree.Element) (err error) {
 	var featureRequirements []*matter.ElementRequirement
 	var attributeRequirements []*matter.ElementRequirement
 	var commandRequirements []*commandRequirement
 	var eventRequirements []*matter.ElementRequirement
-	for _, er := range deviceType.ElementRequirements {
+	for _, er := range elementRequirements {
 		if er.ClusterRef.ID.Equals(clusterRef.ID) {
 			switch er.Element {
 			case types.EntityTypeFeature:
@@ -335,7 +500,7 @@ func renderElementRequirements(deviceType *matter.DeviceType, clusterRef matter.
 	if len(attributeRequirements) > 0 {
 		erx := clx.CreateElement("attributes")
 		for _, ar := range attributeRequirements {
-			err = renderAttributeRequirement(deviceType, ar, erx)
+			err = renderAttributeRequirement(ar, erx)
 			if err != nil {
 				return
 			}
@@ -396,7 +561,7 @@ func renderElementRequirements(deviceType *matter.DeviceType, clusterRef matter.
 	return
 }
 
-func renderAttributeRequirement(deviceType *matter.DeviceType, er *matter.ElementRequirement, parent *etree.Element) (err error) {
+func renderAttributeRequirement(er *matter.ElementRequirement, parent *etree.Element) (err error) {
 	var code string
 	var attribute *matter.Field
 	var dataType *types.DataType

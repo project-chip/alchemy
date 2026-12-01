@@ -238,7 +238,7 @@ func (spec *Specification) associateDeviceTypeRequirement(dt *matter.DeviceType,
 			spec.addError(&UnknownElementRequirementClusterError{Requirement: er})
 		}
 	}
-	referencedClusters := make(map[*matter.Cluster]struct{})
+	referencedClusters := make(map[*matter.Cluster]*matter.ClusterRequirement)
 	buildReferencedClusters(dt, referencedClusters)
 	for _, er := range dt.ElementRequirements {
 		err = associateElementRequirement(spec, dt, er, referencedClusters, entityFinder)
@@ -409,7 +409,7 @@ func (spec *Specification) associateComposedDeviceTypeRequirement(dt *matter.Dev
 		if er.DeviceType == nil {
 			continue
 		}
-		referencedClusters := make(map[*matter.Cluster]struct{})
+		referencedClusters := make(map[*matter.Cluster]*matter.ClusterRequirement)
 		buildReferencedClusters(er.DeviceType, referencedClusters)
 		err = associateElementRequirement(spec, er.DeviceType, er.ElementRequirement, referencedClusters, entityFinder)
 		if err != nil {
@@ -554,14 +554,14 @@ func findDeviceTypeRequirementDeviceType(spec *Specification, ref matter.EntityR
 	return
 }
 
-func buildReferencedClusters(deviceType *matter.DeviceType, referencedClusters map[*matter.Cluster]struct{}) {
+func buildReferencedClusters(deviceType *matter.DeviceType, referencedClusters map[*matter.Cluster]*matter.ClusterRequirement) {
 	parent := deviceType.SubsetDeviceType
 	if parent != nil {
 		buildReferencedClusters(parent, referencedClusters)
 	}
 	for _, rc := range deviceType.ClusterRequirements {
 		if rc.Cluster != nil {
-			referencedClusters[rc.Cluster] = struct{}{}
+			referencedClusters[rc.Cluster] = rc
 		}
 	}
 	for _, dtr := range deviceType.DeviceTypeRequirements {
@@ -577,7 +577,7 @@ func validateDeviceTypes(spec *Specification) {
 	for _, dt := range spec.DeviceTypes {
 		iu.check(spec, dt.ID, dt)
 		nu.check(spec, dt)
-		referencedClusters := make(map[*matter.Cluster]struct{})
+		referencedClusters := make(map[*matter.Cluster]*matter.ClusterRequirement)
 		buildReferencedClusters(spec.BaseDeviceType, referencedClusters)
 		buildReferencedClusters(dt, referencedClusters)
 		crcv := make(conformanceValidation)
@@ -622,11 +622,11 @@ func validateDeviceTypes(spec *Specification) {
 	}
 }
 
-func associateElementRequirement(spec *Specification, dt *matter.DeviceType, er *matter.ElementRequirement, referencedClusters map[*matter.Cluster]struct{}, entityFinder entityFinder) (err error) {
+func associateElementRequirement(spec *Specification, dt *matter.DeviceType, er *matter.ElementRequirement, referencedClusters map[*matter.Cluster]*matter.ClusterRequirement, entityFinder entityFinder) (err error) {
 	if er.Cluster == nil {
 		return
 	}
-	_, ok := referencedClusters[er.Cluster]
+	cr, ok := referencedClusters[er.Cluster]
 	if !ok {
 		slog.Error("Element Requirement references non-required cluster", slog.String("deviceType", dt.Name), slog.String("clusterId", er.ClusterRef.ID.HexString()), slog.String("clusterName", er.ClusterRef.Name), log.Path("source", er))
 		return
@@ -638,6 +638,7 @@ func associateElementRequirement(spec *Specification, dt *matter.DeviceType, er 
 			return
 		}
 		if er.Entity != nil {
+			er.ClusterRequirement = cr
 			break
 		}
 		cluster = cluster.ParentCluster
@@ -721,7 +722,7 @@ func associateElementRequirementFromCluster(spec *Specification, er *matter.Elem
 	return
 }
 
-func validateElementRequirement(spec *Specification, dt *matter.DeviceType, er *matter.ElementRequirement, referencedClusters map[*matter.Cluster]struct{}) {
+func validateElementRequirement(spec *Specification, dt *matter.DeviceType, er *matter.ElementRequirement, referencedClusters map[*matter.Cluster]*matter.ClusterRequirement) {
 	if er.Cluster == nil {
 		return
 	}
