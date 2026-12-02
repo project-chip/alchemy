@@ -14,24 +14,28 @@ jobs:
     name: Create Draft Release
     runs-on: ubuntu-latest
     outputs:
-      upload_url: ${{ steps.create_release.outputs.upload_url }}
       tag_clean: ${{ steps.tag.outputs.tag }}
     steps:
       - name: Get tag
         id: tag
-        uses: devops-actions/action-get-tag@main
-        with:
-          strip_v: true
+        run: echo "tag=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
 
       - name: Create Draft Release
-        id: create_release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
         run: |
-          gh release create "${{ github.ref_name }}" \
-            --draft \
-            --title "${{ github.ref_name }}" \
-            --generate-notes
+          if gh release list --repo "$REPO" --limit 100 --json name,isDraft \
+            --jq '.[] | select(.isDraft and .name == env.TAG) | .name' | grep -Fxq "$TAG"; then
+            echo "Draft release $TAG already exists, skipping creation."
+          else
+            gh release create "$TAG" \
+              --repo "$REPO" \
+              --draft \
+              --title "$TAG" \
+              --generate-notes
+          fi
 
   alchemy:
     name: Release Alchemy Binary
@@ -51,6 +55,8 @@ jobs:
           GOEXPERIMENT: "greenteagc"
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
+          release_name: ${{ github.ref_name }}
+          overwrite: true
           goos: ${{ matrix.goos }}
           goarch: ${{ matrix.goarch }}
           project_path: "."
@@ -78,6 +84,8 @@ jobs:
           GOEXPERIMENT: "greenteagc"
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
+          release_name: ${{ github.ref_name }}
+          overwrite: true
           goos: ${{ matrix.goos }}
           goarch: ${{ matrix.goarch }}
           project_path: "."
