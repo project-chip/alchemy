@@ -1,31 +1,50 @@
 name: Build Alchemy Binaries
 
 on:
-  release:
-    types: [created]
+  push:
+    tags:
+      - 'v*'
 
 permissions:
   contents: write
   packages: write
 
 jobs:
-  alchemy:
-    name: Release Alchemy Binary
+  create-draft:
+    name: Create Draft Release
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        # build and publish in parallel: linux/amd64
-        goos: [darwin, windows, linux]
-        goarch: [amd64, arm64]
-        exclude:
-          - goarch: arm64
-            goos: windows
+    outputs:
+      upload_url: ${{ steps.create_release.outputs.upload_url }}
+      tag_clean: ${{ steps.tag.outputs.tag }}
     steps:
       - name: Get tag
         id: tag
         uses: devops-actions/action-get-tag@main
         with:
           strip_v: true
+
+      - name: Create Draft Release
+        id: create_release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ github.ref_name }}" \
+            --draft \
+            --title "${{ github.ref_name }}" \
+            --generate-notes
+
+  alchemy:
+    name: Release Alchemy Binary
+    needs: create-draft
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        goos: [darwin, windows, linux]
+        goarch: [amd64, arm64]
+        exclude:
+          - goarch: arm64
+            goos: windows
+    steps:
       - uses: actions/checkout@v4
       - uses: wangyoucao577/go-release-action@v1
         env:
@@ -36,15 +55,16 @@ jobs:
           goarch: ${{ matrix.goarch }}
           project_path: "."
           binary_name: "alchemy"
-          ldflags: "-s -w -X 'github.com/project-chip/alchemy/config.Tag=${{ steps.tag.outputs.tag }}'"
+          ldflags: "-s -w -X 'github.com/project-chip/alchemy/config.Tag=${{ needs.create-draft.outputs.tag_clean }}'"
           extra_files: LICENSE README.md
-          asset_name: "alchemy-${{ steps.tag.outputs.tag }}-${{ matrix.goos }}-${{ matrix.goarch }}"
+          asset_name: "alchemy-${{ needs.create-draft.outputs.tag_clean }}-${{ matrix.goos }}-${{ matrix.goarch }}"
+
   alchemy-db:
     name: Release Alchemy DB Binary
+    needs: create-draft
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        # build and publish in parallel: linux/amd64
         goos: [darwin, windows, linux]
         goarch: [amd64, arm64]
         tags: [db]
@@ -52,11 +72,6 @@ jobs:
           - goarch: arm64
             goos: windows
     steps:
-      - name: Get tag
-        id: tag
-        uses: devops-actions/action-get-tag@main
-        with:
-          strip_v: true
       - uses: actions/checkout@v4
       - uses: wangyoucao577/go-release-action@v1
         env:
@@ -67,7 +82,7 @@ jobs:
           goarch: ${{ matrix.goarch }}
           project_path: "."
           binary_name: "alchemy-db"
-          ldflags: "-s -w -X 'github.com/project-chip/alchemy/config.Tag=${{ steps.tag.outputs.tag }}'"
+          ldflags: "-s -w -X 'github.com/project-chip/alchemy/config.Tag=${{ needs.create-draft.outputs.tag_clean }}'"
           build_flags: -tags ${{ matrix.tags }}
           extra_files: LICENSE README.md
-          asset_name: "alchemy-db-${{ steps.tag.outputs.tag }}-${{ matrix.goos }}-${{ matrix.goarch }}"
+          asset_name: "alchemy-db-${{ needs.create-draft.outputs.tag_clean }}-${{ matrix.goos }}-${{ matrix.goarch }}"
