@@ -156,11 +156,15 @@ func (p *ZclPatcher) patchAttributeAccessInterfaceAttributes(o *internal.JSONMap
 			slog.Debug("Unknown cluster name in attributeAccessInterfaceAttributes", "name", clusterName)
 			continue
 		}
-		oa := make([]string, 0, len(ia))
+		// Entries are either an attribute name, or an object with a "name" key and options such as "keepDefault";
+		// the original entry is kept as-is so those options survive
+		oa := make([]any, 0, len(ia))
+		existingMap := make(map[string]struct{}, len(ia))
 		for _, a := range ia {
-			as, ok := a.(string)
+			as, ok := attributeAccessInterfaceEntryName(a)
 			if !ok {
 				slog.Warn("attributeAccessInterfaceAttributes has unexpected entry type", slog.String("clusterName", clusterName), log.Type("type", a))
+				continue
 			}
 			found := false
 			for _, ca := range cluster.Attributes {
@@ -177,13 +181,9 @@ func (p *ZclPatcher) patchAttributeAccessInterfaceAttributes(o *internal.JSONMap
 				}
 			}
 			if found || isGlobalAttributeName(as) {
-				oa = append(oa, as)
+				oa = append(oa, a)
+				existingMap[as] = struct{}{}
 			}
-		}
-
-		existingMap := make(map[string]struct{}, len(oa))
-		for _, existing := range oa {
-			existingMap[existing] = struct{}{}
 		}
 
 		for _, ca := range cluster.Attributes {
@@ -205,6 +205,21 @@ func (p *ZclPatcher) patchAttributeAccessInterfaceAttributes(o *internal.JSONMap
 
 		om.Set(clusterName, oa)
 	}
+}
+
+func attributeAccessInterfaceEntryName(entry any) (string, bool) {
+	switch entry := entry.(type) {
+	case string:
+		return entry, true
+	case *internal.JSONMap:
+		name, ok := entry.Get("name")
+		if !ok {
+			return "", false
+		}
+		s, ok := name.(string)
+		return s, ok
+	}
+	return "", false
 }
 
 func isGlobalAttributeName(attributeName string) bool {
