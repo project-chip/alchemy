@@ -159,7 +159,7 @@ func (patcher *Patcher) BeforeDataModelResolution(spec *spec.Specification) (err
 		}
 	}
 
-	patchMiscellaneousErrata(spec)
+	patchMiscellaneousErrata(spec, patcher.options)
 	return
 }
 
