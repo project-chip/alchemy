@@ -142,7 +142,12 @@ func (bdt BaseDataType) HasLength() bool {
 	switch bdt {
 	case BaseDataTypeString,
 		BaseDataTypeOctStr,
-		BaseDataTypeMessageID:
+		BaseDataTypeMessageID,
+		BaseDataTypeIPAddress,
+		BaseDataTypeIPv4Address,
+		BaseDataTypeIPv6Address,
+		BaseDataTypeIPv6Prefix,
+		BaseDataTypeHardwareAddress:
 		return true
 	}
 	return false
