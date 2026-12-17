@@ -40,7 +40,7 @@ func (p *patch) applyBitmapOverride(bitmap *matter.Bitmap, override *errata.SDKT
 			for _, b := range bitmap.Bits {
 				if b.Name() == f.Name {
 					if f.OverrideName != "" {
-						b.SetName(f.OverrideName)
+						p.renameBit(b, f.OverrideName)
 					}
 					if f.Conformance != "" {
 						b.SetConformance(conformance.ParseConformance(f.Conformance))
@@ -77,4 +77,12 @@ func (p *patch) applyBitmapOverride(bitmap *matter.Bitmap, override *errata.SDKT
 	if len(override.ExtraFields) > 0 {
 		matter.SortBits(bitmap.Bits)
 	}
+}
+
+func (p *patch) renameBit(b matter.Bit, name string) {
+	if p.bitRenames == nil {
+		b.SetName(name)
+		return
+	}
+	*p.bitRenames = append(*p.bitRenames, bitRename{bit: b, name: name})
 }

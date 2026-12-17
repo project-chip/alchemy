@@ -26,6 +26,13 @@ func WithSkipSharedEntities(skip bool) ApplyErrataOption {
 
 type Patcher struct {
 	options applyErrataOptions
+
+	bitRenames []bitRename
+}
+
+type bitRename struct {
+	bit  matter.Bit
+	name string
 }
 
 func NewPatcher(opts ...ApplyErrataOption) *Patcher {
@@ -42,6 +49,9 @@ type patch struct {
 	globalEnums   map[string]*matter.Enum
 	globalBitmaps map[string]*matter.Bitmap
 	globalStructs map[string]*matter.Struct
+
+	// bitRenames, when set, collects bit override-names to apply after data model resolution; when nil, they apply at once
+	bitRenames *[]bitRename
 }
 
 func (p *patch) patchGlobalObjects() (err error) {
@@ -103,6 +113,7 @@ func (patcher *Patcher) BeforeDataModelResolution(spec *spec.Specification) (err
 		globalEnums:   make(map[string]*matter.Enum),
 		globalBitmaps: make(map[string]*matter.Bitmap),
 		globalStructs: make(map[string]*matter.Struct),
+		bitRenames:    &patcher.bitRenames,
 	}
 	err = p.patchGlobalObjects()
 	if err != nil {
@@ -170,6 +181,10 @@ func (p *Patcher) AfterDataModelResolution(s *spec.Specification) (err error) {
 		return
 	}
 	// We save renames for after data model resolution so that existing names are resolved correctly
+	for _, r := range p.bitRenames {
+		r.bit.SetName(r.name)
+	}
+	p.bitRenames = nil
 	spec.TraverseEntities(s, func(parentCluster *matter.Cluster, parent, entity types.Entity) parse.SearchShould {
 		doc, ok := s.DocRefs[entity]
 		if !ok {
