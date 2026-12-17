@@ -3,6 +3,7 @@ package sdk
 import (
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/project-chip/alchemy/asciidoc/parse"
 	"github.com/project-chip/alchemy/errata"
@@ -253,17 +254,25 @@ func (p *patch) applyErrataToEvent(ev *matter.Event, typeOverrides *errata.SDKTy
 		if override.Conformance != "" {
 			ev.Conformance = conformance.ParseConformance(override.Conformance)
 		}
-		switch override.FabricScoping {
-		case "none":
-			ev.Access.FabricScoping = matter.FabricScopingUnscoped
-		case "fabric-scoped":
-			ev.Access.FabricScoping = matter.FabricScopingScoped
+		if override.FabricScoping != "" {
+			switch strings.ToLower(override.FabricScoping) {
+			case "none":
+				ev.Access.FabricScoping = matter.FabricScopingUnscoped
+			case "fabric-scoped":
+				ev.Access.FabricScoping = matter.FabricScopingScoped
+			default:
+				return fmt.Errorf("unknown fabric scoping errata value: %q", override.FabricScoping)
+			}
 		}
-		switch override.FabricSensitivity {
-		case "none":
-			ev.Access.FabricSensitivity = matter.FabricSensitivityInsensitive
-		case "fabric-sensitive":
-			ev.Access.FabricSensitivity = matter.FabricSensitivitySensitive
+		if override.FabricSensitivity != "" {
+			switch strings.ToLower(override.FabricSensitivity) {
+			case "none":
+				ev.Access.FabricSensitivity = matter.FabricSensitivityInsensitive
+			case "fabric-sensitive":
+				ev.Access.FabricSensitivity = matter.FabricSensitivitySensitive
+			default:
+				return fmt.Errorf("unknown fabric sensitivity errata value: %q", override.FabricSensitivity)
+			}
 		}
 		err := p.applyErrataToFields(ev.Fields, override)
 		if err != nil {
@@ -304,7 +313,7 @@ func overrideQuality(override *errata.SDKType, defaultQuality matter.Quality) ma
 	if override.Quality == "" {
 		return defaultQuality
 	}
-	switch override.Quality {
+	switch strings.ToLower(override.Quality) {
 	case "none":
 		return matter.QualityNone
 	default:
@@ -316,7 +325,7 @@ func overrideAccess(override *errata.SDKType, entityType types.EntityType, defau
 	if override.Access == "" {
 		return defaultAccess, nil
 	}
-	switch override.Access {
+	switch strings.ToLower(override.Access) {
 	case "none":
 		return matter.Access{}, nil
 	default:
