@@ -264,14 +264,17 @@ func (library *Library) findAnonymousBitmap(reader asciidoc.Reader, doc *asciido
 func (library *Library) findTagNamespace(reader asciidoc.Reader, doc *asciidoc.Document, s *asciidoc.Section, field *matter.Field, fieldMap map[string]*matter.Field) error {
 	var found bool
 	parse.Search(doc, reader, s, reader.Children(s), func(doc *asciidoc.Document, ref *asciidoc.CrossReference, parent asciidoc.ParentElement, index int) parse.SearchShould {
-		if library.elementIdentifier(reader, ref, ref, ref.ID) == "ref_StandardNamespaces" {
+		var name string
+		if id := library.elementIdentifier(reader, ref, ref, ref.ID); id == "ref_StandardNamespaces" {
 			label := buildReferenceName(reader, ref, ref.Elements)
-			name := strings.TrimSpace(text.TrimCaseInsensitiveSuffix(label, " Namespace"))
-			if len(name) > 0 {
-				field.Type.Name = name
-				found = true
-				return parse.SearchShouldStop
-			}
+			name = strings.TrimSpace(text.TrimCaseInsensitiveSuffix(label, " Namespace"))
+		} else {
+			name = library.namespaceNameForAnchor(id)
+		}
+		if len(name) > 0 {
+			field.Type.Name = name
+			found = true
+			return parse.SearchShouldStop
 		}
 		return parse.SearchShouldContinue
 	})
