@@ -161,7 +161,7 @@ func renderDeviceType(spec *spec.Specification, deviceType *matter.DeviceType) (
 			continue
 		}
 
-		// This is a cluster that isn't referred to by the cluster requirements
+		// This is an element on a cluster that isn't referred to by the cluster requirements
 		// We'll make one up for the purposes of rendering the XML
 		cr := &matter.ClusterRequirement{
 			Cluster:     er.Cluster,
@@ -229,113 +229,53 @@ func renderDeviceType(spec *spec.Specification, deviceType *matter.DeviceType) (
 
 	if len(deviceTypes) > 0 {
 		cx := c.CreateElement("composedDeviceTypes")
+
+		composedDevices := make(map[matter.DeviceTypeRequirementLocation][]*matter.DeviceType)
+
 		for _, dt := range deviceTypes {
-			dte := cx.CreateElement("deviceType")
-			dtr := dtrs[dt]
-			if dt.ID.Valid() {
-				dte.CreateAttr("deviceTypeId", dt.ID.HexString())
-			}
-			dte.CreateAttr("deviceTypeName", dt.Name)
 			var location matter.DeviceTypeRequirementLocation
+			dtr := dtrs[dt]
 			if dtr.requirement != nil {
 				location = dtr.requirement.Location
-				if dtr.requirement.AllowsSuperset {
-					dte.CreateAttr("allowSuperset", "true")
-				}
-				renderConformanceElement(dtr.requirement.Conformance, dte, dt)
-				renderConstraint(dtr.requirement.Constraint, nil, dte, dtr.requirement)
 			} else {
-				// No direct requirement; either Root or Base Device Type
 				switch dt {
 				case spec.BaseDeviceType:
 					location = matter.DeviceTypeRequirementLocationDeviceEndpoint
 				case spec.RootNodeDeviceType:
 					location = matter.DeviceTypeRequirementLocationRootEndpoint
-
 				}
 			}
+			composedDevices[location] = append(composedDevices[location], dt)
+		}
 
+		locations := slices.Collect(maps.Keys(composedDevices))
+		slices.Sort(locations)
+
+		for _, location := range locations {
+			parent := cx
+
+			dts := composedDevices[location]
+			slices.SortStableFunc(dts, func(a, b *matter.DeviceType) int {
+				return strings.Compare(a.Name, b.Name)
+			})
 			switch location {
-			case matter.DeviceTypeRequirementLocationDeviceEndpoint:
-				dte.CreateAttr("location", "device")
 			case matter.DeviceTypeRequirementLocationRootEndpoint:
-				dte.CreateAttr("location", "root")
+				parent = cx.CreateElement("root")
 			case matter.DeviceTypeRequirementLocationChildEndpoint:
-				dte.CreateAttr("location", "child")
+				parent = cx.CreateElement("children")
 			case matter.DeviceTypeRequirementLocationDescendantEndpoint:
-				dte.CreateAttr("location", "descendant")
+				parent = cx.CreateElement("descendants")
+			case matter.DeviceTypeRequirementLocationDeviceEndpoint:
+				parent = cx.CreateElement("utility")
 			}
 
-			if len(dtr.conditionRequirements) > 0 {
-				cre := dte.CreateElement("conditionRequirements")
-				for _, cr := range dtr.conditionRequirements {
-					err = renderConditionRequirement(cre, cr)
-					if err != nil {
-						return
-					}
-				}
-			}
-			requiredDeviceClusters := make(map[*matter.Cluster]*matter.DeviceTypeClusterRequirement)
-			requiredDeviceElements := make(map[*matter.DeviceTypeClusterRequirement][]*matter.ElementRequirement)
-			for _, cr := range dtr.clusterRequirements {
-				if cr.Cluster == nil {
-					continue
-				}
-				requiredDeviceClusters[cr.Cluster] = cr
-				requiredDeviceElements[cr] = nil
-			}
-			for _, er := range dtr.elementRequirements {
-				if er.ElementRequirement.Cluster == nil {
-					continue
-				}
-				dcr, ok := requiredDeviceClusters[er.ElementRequirement.Cluster]
-				if ok {
-					requiredDeviceElements[dcr] = append(requiredDeviceElements[dcr], er.ElementRequirement)
-					continue
-				}
-				// This is a cluster that isn't referred to by the cluster requirements on composed devices section
-				// We'll make one up for the purposes of rendering the XML
-				dcr = &matter.DeviceTypeClusterRequirement{
-					Cluster:     er.ElementRequirement.Cluster,
-					ClusterRef:  er.ElementRequirement.ClusterRef,
-					Conformance: er.ElementRequirement.ClusterRequirement.Conformance,
-				}
-				requiredDeviceClusters[er.ElementRequirement.Cluster] = dcr
-				requiredDeviceElements[dcr] = append(requiredDeviceElements[dcr], er.ElementRequirement)
-			}
-			if len(requiredDeviceClusters) > 0 {
-				cre := dte.CreateElement("clusterRequirements")
-				rcs := slices.Collect(maps.Keys(requiredDeviceClusters))
-				slices.SortStableFunc(rcs, func(a *matter.Cluster, b *matter.Cluster) int {
-					if a.ID != nil && b.ID != nil {
-						return a.ID.Compare(b.ID)
-					}
-					return strings.Compare(a.Name, b.Name)
-				})
-				for _, c := range rcs {
-					dcr := requiredDeviceClusters[c]
-					ers := requiredDeviceElements[dcr]
-					err = renderClusterRequirement(cre, dt, dcr.Cluster, dcr.ClusterRef, matter.InterfaceUnknown, dcr.Quality, dcr.Conformance, ers)
-					if err != nil {
-						return
-					}
-				}
-			}
-			var tagRequirements []*matter.TagRequirement
-			for _, tr := range dtr.tagRequirements {
-				if tr.TagRequirement.Namespace == nil || tr.TagRequirement.SemanticTag == nil {
-					continue
-				}
-				tagRequirements = append(tagRequirements, tr.TagRequirement)
-			}
-			if len(tagRequirements) > 0 {
-				err = renderTagRequirements(dte, tagRequirements)
+			for _, dt := range dts {
+				err = renderComposedDeviceType(parent, dt, dtrs[dt])
 				if err != nil {
 					return
 				}
 			}
 		}
-
 	}
 
 	x.Indent(2)
@@ -343,6 +283,91 @@ func renderDeviceType(spec *spec.Specification, deviceType *matter.DeviceType) (
 	var b bytes.Buffer
 	_, err = x.WriteTo(&b)
 	output = b.String()
+	return
+}
+
+func renderComposedDeviceType(parent *etree.Element, dt *matter.DeviceType, dtr *deviceTypeRequirements) (err error) {
+	dte := parent.CreateElement("deviceType")
+	if dt.ID.Valid() {
+		dte.CreateAttr("deviceTypeId", dt.ID.HexString())
+	}
+	dte.CreateAttr("deviceTypeName", dt.Name)
+	if dtr.requirement != nil {
+		if dtr.requirement.AllowsSuperset {
+			dte.CreateAttr("allowSuperset", "true")
+		}
+		renderConformanceElement(dtr.requirement.Conformance, dte, dt)
+		renderConstraint(dtr.requirement.Constraint, nil, dte, dtr.requirement)
+	}
+
+	if len(dtr.conditionRequirements) > 0 {
+		cre := dte.CreateElement("conditionRequirements")
+		for _, cr := range dtr.conditionRequirements {
+			err = renderConditionRequirement(cre, cr)
+			if err != nil {
+				return
+			}
+		}
+	}
+	requiredDeviceClusters := make(map[*matter.Cluster]*matter.DeviceTypeClusterRequirement)
+	requiredDeviceElements := make(map[*matter.DeviceTypeClusterRequirement][]*matter.ElementRequirement)
+	for _, cr := range dtr.clusterRequirements {
+		if cr.Cluster == nil {
+			continue
+		}
+		requiredDeviceClusters[cr.Cluster] = cr
+		requiredDeviceElements[cr] = nil
+	}
+	for _, er := range dtr.elementRequirements {
+		if er.ElementRequirement.Cluster == nil {
+			continue
+		}
+		dcr, ok := requiredDeviceClusters[er.ElementRequirement.Cluster]
+		if ok {
+			requiredDeviceElements[dcr] = append(requiredDeviceElements[dcr], er.ElementRequirement)
+			continue
+		}
+		// This is a cluster that isn't referred to by the cluster requirements on composed devices section
+		// We'll make one up for the purposes of rendering the XML
+		dcr = &matter.DeviceTypeClusterRequirement{
+			Cluster:     er.ElementRequirement.Cluster,
+			ClusterRef:  er.ElementRequirement.ClusterRef,
+			Conformance: er.ElementRequirement.ClusterRequirement.Conformance,
+		}
+		requiredDeviceClusters[er.ElementRequirement.Cluster] = dcr
+		requiredDeviceElements[dcr] = append(requiredDeviceElements[dcr], er.ElementRequirement)
+	}
+	if len(requiredDeviceClusters) > 0 {
+		cre := dte.CreateElement("clusterRequirements")
+		rcs := slices.Collect(maps.Keys(requiredDeviceClusters))
+		slices.SortStableFunc(rcs, func(a *matter.Cluster, b *matter.Cluster) int {
+			if a.ID != nil && b.ID != nil {
+				return a.ID.Compare(b.ID)
+			}
+			return strings.Compare(a.Name, b.Name)
+		})
+		for _, c := range rcs {
+			dcr := requiredDeviceClusters[c]
+			ers := requiredDeviceElements[dcr]
+			err = renderClusterRequirement(cre, dt, dcr.Cluster, dcr.ClusterRef, matter.InterfaceUnknown, dcr.Quality, dcr.Conformance, ers)
+			if err != nil {
+				return
+			}
+		}
+	}
+	var tagRequirements []*matter.TagRequirement
+	for _, tr := range dtr.tagRequirements {
+		if tr.TagRequirement.Namespace == nil || tr.TagRequirement.SemanticTag == nil {
+			continue
+		}
+		tagRequirements = append(tagRequirements, tr.TagRequirement)
+	}
+	if len(tagRequirements) > 0 {
+		err = renderTagRequirements(dte, tagRequirements)
+		if err != nil {
+			return
+		}
+	}
 	return
 }
 
