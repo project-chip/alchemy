@@ -19,7 +19,7 @@ type Command struct {
 	Direction   Interface       `json:"direction,omitempty"`
 	Response    *types.DataType `json:"response,omitempty"`
 	Conformance conformance.Set `json:"conformance,omitempty"`
-	Quality     Quality         `json:"quality,omitempty"`
+	Quality     QualityValue    `json:"quality,omitempty"`
 	Access      Access          `json:"access,omitempty"`
 
 	Fields FieldSet `json:"fields,omitempty"`

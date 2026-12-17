@@ -53,7 +53,7 @@ func getQualitySchemaColumnValues(access any) []any {
 				val = 1
 			}
 		}
-	case matter.Quality:
+	case matter.QualityValue:
 		nullable = getQualityValue(access, matter.QualityNullable)
 		nonVolatile = getQualityValue(access, matter.QualityNonVolatile)
 		fixed = getQualityValue(access, matter.QualityFixed)
@@ -67,7 +67,7 @@ func getQualitySchemaColumnValues(access any) []any {
 	return []any{nullable, nonVolatile, fixed, scene, reportable, changesOmitted, singleton, atomic, largeMessage}
 }
 
-func getQualityValue(q matter.Quality, desired matter.Quality) int8 {
+func getQualityValue(q matter.QualityValue, desired matter.Quality) int8 {
 	if q.Has(desired) {
 		return 1
 	}

@@ -124,7 +124,7 @@ func renderAttributeAccess(ax *etree.Element, a matter.Access) {
 	}
 }
 
-func renderQuality(parent *etree.Element, q matter.Quality) {
+func renderQuality(parent *etree.Element, q matter.QualityValue) {
 	changeOmitted := q.Has(matter.QualityChangedOmitted)
 	nullable := q.Has(matter.QualityNullable)
 	scene := q.Has(matter.QualityScene)

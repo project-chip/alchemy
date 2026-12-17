@@ -347,6 +347,7 @@ func validateFields(spec *Specification, parent types.Entity, fields matter.Fiel
 		validateAccess(spec, f, f.Access)
 		validateConstraint(spec, f)
 		validateFallback(spec, f)
+		validateQuality(spec, f, f.Quality)
 	}
 	cv.check(spec)
 }

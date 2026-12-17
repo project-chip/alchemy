@@ -300,13 +300,13 @@ func applyTypeName(typeNames map[string]string, name string) string {
 	return name
 }
 
-func overrideQuality(override *errata.SDKType, defaultQuality matter.Quality) matter.Quality {
+func overrideQuality(override *errata.SDKType, defaultQuality matter.QualityValue) matter.QualityValue {
 	if override.Quality == "" {
 		return defaultQuality
 	}
 	switch override.Quality {
 	case "none":
-		return matter.QualityNone
+		return matter.NewQualityValue(matter.QualityNone)
 	default:
 		return matter.ParseQuality(override.Quality)
 	}

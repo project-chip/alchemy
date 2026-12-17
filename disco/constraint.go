@@ -43,7 +43,7 @@ func (b *Baller) fixConstraintCells(cxt *discoContext, section *asciidoc.Section
 		if constraint.IsGeneric(c) {
 			continue
 		}
-		var quality matter.Quality
+		var quality matter.QualityValue
 		if hasQuality {
 			cell := row.Cell(qualityIndex)
 			vc, e := spec.RenderTableCell(cxt.library, cell)
@@ -88,10 +88,10 @@ func (cc *constraintContext) Fallback(entity types.Entity, field constraint.Limi
 	return
 }
 
-func simplifyConstraints(cons constraint.Constraint, dataType *types.DataType, quality matter.Quality) constraint.Constraint {
+func simplifyConstraints(cons constraint.Constraint, dataType *types.DataType, quality matter.QualityValue) constraint.Constraint {
 	switch c := cons.(type) {
 	case *constraint.RangeConstraint:
-		if quality != matter.QualityNone { // We know whether or not this type is nullable, so we can check for the full range
+		if !quality.IsEmpty() { // We know whether or not this type is nullable, so we can check for the full range
 			var nullability types.Nullability
 			if quality.Has(matter.QualityNullable) {
 				nullability = types.NullabilityNullable

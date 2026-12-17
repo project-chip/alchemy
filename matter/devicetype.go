@@ -86,7 +86,7 @@ type ClusterRequirement struct {
 	entity
 	ClusterRef EntityReference `json:"clusterRef,omitempty"`
 
-	Quality     Quality         `json:"quality,omitempty"`
+	Quality     QualityValue    `json:"quality,omitempty"`
 	Conformance conformance.Set `json:"conformance,omitempty"`
 	Interface   Interface       `json:"interface,omitempty"`
 
@@ -136,7 +136,7 @@ type ElementRequirement struct {
 	Entity types.Entity `json:"entity,omitempty"`
 
 	Constraint  constraint.Constraint `json:"constraint,omitempty"`
-	Quality     Quality               `json:"quality,omitempty"`
+	Quality     QualityValue          `json:"quality,omitempty"`
 	Access      Access                `json:"access,omitempty"`
 	Conformance conformance.Set       `json:"conformance,omitempty"`
 

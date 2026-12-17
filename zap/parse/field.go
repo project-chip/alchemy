@@ -68,6 +68,7 @@ func readFieldAttributes(e xml.StartElement, field *matter.Field, name string) (
 	var fabricSensitive bool
 	var rank types.DataTypeRank
 	var optional, timed, writable string
+	var quality matter.Quality
 	for _, a := range e.Attr {
 		switch a.Name.Local {
 		case "id", "fieldId", "code": // Pick a lane, jeez
@@ -86,7 +87,7 @@ func readFieldAttributes(e xml.StartElement, field *matter.Field, name string) (
 			}
 		case "isNullable":
 			if a.Value == "true" {
-				field.Quality |= matter.QualityNullable
+				quality |= matter.QualityNullable
 			}
 		case "type":
 			fieldType = a.Value
@@ -117,7 +118,7 @@ func readFieldAttributes(e xml.StartElement, field *matter.Field, name string) (
 			writable = a.Value
 		case "reportable":
 			if a.Value == "true" {
-				field.Quality |= matter.QualityReportable
+				quality |= matter.QualityReportable
 			}
 		case "mustUseTimedWrite":
 			timed = a.Value
@@ -127,12 +128,13 @@ func readFieldAttributes(e xml.StartElement, field *matter.Field, name string) (
 		case "introducedIn":
 		case "mustUseAtomicWrite":
 			if a.Value == "true" {
-				field.Quality |= matter.QualityAtomicWrite
+				quality |= matter.QualityAtomicWrite
 			}
 		default:
 			return fmt.Errorf("unexpected %s attribute: %s", name, a.Name.Local)
 		}
 	}
+	field.Quality = matter.NewQualityValue(quality)
 	if optional != "true" {
 		field.Conformance = conformance.Set{&conformance.Mandatory{}}
 	} else {

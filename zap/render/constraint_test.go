@@ -31,7 +31,7 @@ func TestOctstrDerivedTypeLengthConstraint(t *testing.T) {
 			field := matter.NewField(nil, nil, types.EntityTypeAttribute)
 			field.Name = "SyntheticAttribute"
 			field.Type = types.NewDataType(test.baseType, types.DataTypeRankScalar)
-			field.Quality = matter.QualityNullable
+			field.Quality = matter.NewQualityValue(matter.QualityNullable)
 			field.Constraint = test.constraint
 			element := etree.NewElement("attribute")
 			newQualityTestRenderer(false).renderConstraint(element, matter.FieldSet{field}, field)

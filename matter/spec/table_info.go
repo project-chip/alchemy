@@ -381,7 +381,7 @@ func (ti *TableInfo) buildConstraintValue(reader asciidoc.Reader, els asciidoc.E
 	return
 }
 
-func (ti *TableInfo) ReadQuality(reader asciidoc.Reader, row *asciidoc.TableRow, entityType types.EntityType, columns ...matter.TableColumn) (quality matter.Quality, err error) {
+func (ti *TableInfo) ReadQuality(reader asciidoc.Reader, row *asciidoc.TableRow, entityType types.EntityType, columns ...matter.TableColumn) (quality matter.QualityValue, err error) {
 	for _, column := range columns {
 		offset, ok := ti.ColumnMap[column]
 		if !ok {

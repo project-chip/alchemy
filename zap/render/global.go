@@ -155,13 +155,13 @@ func getGlobalTestEntites(entityType types.EntityType) (testEntities []types.Ent
 		myBitmapField.ID = matter.NewNumber(1)
 		myBitmapField.Name = "MyBitmap"
 		myBitmapField.Type = types.NewCustomDataType("TestGlobalBitmap", types.DataTypeRankScalar)
-		myBitmapField.Quality = matter.QualityNullable
+		myBitmapField.Quality = matter.NewQualityValue(matter.QualityNullable)
 		myBitmapField.Conformance = conformance.Set{&conformance.Mandatory{}}
 		myEnumField := matter.NewField(nil, testGlobalStruct, types.EntityTypeStructField)
 		myEnumField.ID = matter.NewNumber(2)
 		myEnumField.Name = "MyEnum"
 		myEnumField.Type = types.NewCustomDataType("TestGlobalEnum", types.DataTypeRankScalar)
-		myEnumField.Quality = matter.QualityNullable
+		myEnumField.Quality = matter.NewQualityValue(matter.QualityNullable)
 		myEnumField.Conformance = conformance.Set{&conformance.Mandatory{}}
 		testGlobalStruct.Fields = append(testGlobalStruct.Fields, nameField, myBitmapField, myEnumField)
 		testEntities = append(testEntities, testGlobalStruct)

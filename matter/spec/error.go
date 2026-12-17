@@ -60,6 +60,7 @@ const (
 	ErrorTypeInvalidConstraintLimit
 	ErrorTypeInvalidFallback
 	ErrorTypeInvalidFallbackLimit
+	ErrorTypeInvalidQuality
 	ErrorTypeConformanceChoiceOrphan
 	ErrorTypeConformanceChoiceMismatch
 )
@@ -859,6 +860,23 @@ func (ifbe InvalidFallbackLimitError) Origin() (path string, line int) {
 
 func (ifbe InvalidFallbackLimitError) Error() string {
 	return fmt.Sprintf("invalid fallback: \"%s\" for field with data type %s", ifbe.Fallback.ASCIIDocString(ifbe.Field.Type), ifbe.Field.Type.BaseType.String())
+}
+
+type InvalidQualityError struct {
+	Quality string
+	Source  log.Source
+}
+
+func (iqe *InvalidQualityError) Type() ErrorType {
+	return ErrorTypeInvalidQuality
+}
+
+func (iqe *InvalidQualityError) Origin() (path string, line int) {
+	return iqe.Source.Origin()
+}
+
+func (iqe *InvalidQualityError) Error() string {
+	return fmt.Sprintf("invalid quality: \"%s\"", iqe.Quality)
 }
 
 type ConformanceChoiceOrphanError struct {
