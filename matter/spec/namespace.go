@@ -12,9 +12,8 @@ import (
 	"github.com/project-chip/alchemy/matter/types"
 )
 
-func (library *Library) toNamespace(reader asciidoc.Reader, d *asciidoc.Document, s *asciidoc.Section) (ns *matter.Namespace, err error) {
-	var namespaceTable *TableInfo
-	var valuesTable *TableInfo
+// findNamespaceTables returns the table in namespace section s that gives the namespace's ID and name, and the table that lists its semantic tags.
+func findNamespaceTables(reader asciidoc.Reader, d *asciidoc.Document, s *asciidoc.Section) (namespaceTable *TableInfo, valuesTable *TableInfo) {
 	parse.SkimFunc(reader, s, reader.Children(s), func(t *asciidoc.Table) bool {
 		ti, err := ReadTable(d, reader, t)
 		if err != nil {
@@ -30,24 +29,34 @@ func (library *Library) toNamespace(reader asciidoc.Reader, d *asciidoc.Document
 		}
 		return true
 	})
+	return
+}
 
-	if namespaceTable == nil || valuesTable == nil {
-		return
-	}
-	ns = matter.NewNamespace(namespaceTable.Element)
+func readNamespaceIDAndName(reader asciidoc.Reader, namespaceTable *TableInfo) (id *matter.Number, name string, err error) {
 	for row := range namespaceTable.ContentRows() {
-		ns.ID, err = namespaceTable.ReadID(reader, row, matter.TableColumnID)
+		id, err = namespaceTable.ReadID(reader, row, matter.TableColumnID)
 		if err != nil {
 			return
 		}
-		var name string
 		name, err = namespaceTable.ReadString(reader, row, matter.TableColumnNamespace)
 		if err != nil {
 			return
 		}
 		name = text.TrimCaseInsensitiveSuffix(name, " Namespace")
-		ns.Name = name
 		break
+	}
+	return
+}
+
+func (library *Library) toNamespace(reader asciidoc.Reader, d *asciidoc.Document, s *asciidoc.Section) (ns *matter.Namespace, err error) {
+	namespaceTable, valuesTable := findNamespaceTables(reader, d, s)
+	if namespaceTable == nil || valuesTable == nil {
+		return
+	}
+	ns = matter.NewNamespace(namespaceTable.Element)
+	ns.ID, ns.Name, err = readNamespaceIDAndName(reader, namespaceTable)
+	if err != nil {
+		return
 	}
 	for row := range valuesTable.ContentRows() {
 		st := matter.NewSemanticTag(ns, row)
@@ -71,6 +80,39 @@ func (library *Library) toNamespace(reader asciidoc.Reader, d *asciidoc.Document
 		}
 		st.Description, _ = valuesTable.ReadString(reader, row, matter.TableColumnSummary)
 		ns.SemanticTags = append(ns.SemanticTags, st)
+	}
+	return
+}
+
+// namespaceNameForAnchor returns the name of the namespace whose section has the anchor anchorID, in any library of the spec, or "" if no namespace section has that anchor.
+func (library *Library) namespaceNameForAnchor(anchorID string) (name string) {
+	if library.Spec == nil {
+		return
+	}
+	// The namespace is usually in another library, which may not have indexed its anchors yet, so look at the namespace sections themselves.
+	for _, l := range library.Spec.Libraries {
+		var found bool
+		parse.Search(l.Root, l, l.Root, l.Children(l.Root), func(doc *asciidoc.Document, section *asciidoc.Section, parent asciidoc.ParentElement, index int) parse.SearchShould {
+			if l.SectionType(section) != matter.SectionNamespace {
+				return parse.SearchShouldContinue
+			}
+			id, _ := l.getAnchorElements(doc, section, nil)
+			if len(id) == 0 || l.elementIdentifier(l, parent, section, id) != anchorID {
+				return parse.SearchShouldSkip
+			}
+			found = true
+			namespaceTable, _ := findNamespaceTables(l, doc, section)
+			if namespaceTable != nil {
+				// toNamespace reports any error in this table when it parses the namespace.
+				if _, n, err := readNamespaceIDAndName(l, namespaceTable); err == nil {
+					name = n
+				}
+			}
+			return parse.SearchShouldStop
+		})
+		if found {
+			return
+		}
 	}
 	return
 }

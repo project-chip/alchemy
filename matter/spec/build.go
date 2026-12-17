@@ -71,6 +71,7 @@ func (sp *Builder) buildSpec(cxt context.Context, libraries []*Library) (referen
 	slices.SortStableFunc(libraries, func(a *Library, b *Library) int {
 		return strings.Compare(a.Root.Path.Relative, b.Root.Path.Relative)
 	})
+	spec.Libraries = libraries
 
 	docs := make(map[string][]*asciidoc.Document)
 
