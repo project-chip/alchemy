@@ -8,6 +8,7 @@ import (
 	"github.com/project-chip/alchemy/errata"
 	"github.com/project-chip/alchemy/matter"
 	"github.com/project-chip/alchemy/matter/conformance"
+	"github.com/project-chip/alchemy/matter/constraint"
 	"github.com/project-chip/alchemy/matter/spec"
 	"github.com/project-chip/alchemy/matter/types"
 )
@@ -309,6 +310,19 @@ func overrideQuality(override *errata.SDKType, defaultQuality matter.Quality) ma
 		return matter.QualityNone
 	default:
 		return matter.ParseQuality(override.Quality)
+	}
+}
+
+// overrideFallback treats a fallback of "none" as if the spec had left the Fallback cell blank.
+func overrideFallback(override *errata.SDKType, defaultFallback constraint.Limit) constraint.Limit {
+	if override.Fallback == "" {
+		return defaultFallback
+	}
+	switch override.Fallback {
+	case "none":
+		return &constraint.GenericLimit{}
+	default:
+		return constraint.ParseLimit(override.Fallback)
 	}
 }
 

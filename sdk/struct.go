@@ -101,9 +101,7 @@ func (p *patch) applyErrataToField(field *matter.Field, override *errata.SDKType
 	if override.Constraint != "" {
 		field.Constraint = constraint.ParseString(override.Constraint)
 	}
-	if override.Fallback != "" {
-		field.Fallback = constraint.ParseLimit(override.Fallback)
-	}
+	field.Fallback = overrideFallback(override, field.Fallback)
 	if override.Value != "" {
 		field.ID = matter.ParseNumber(override.Value)
 	}
