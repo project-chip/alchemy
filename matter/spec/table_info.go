@@ -392,7 +392,7 @@ func (ti *TableInfo) ReadQuality(reader asciidoc.Reader, row *asciidoc.TableRow,
 		if err != nil {
 			return
 		}
-		quality = parseQuality(q, entityType, ti.Doc, row)
+		quality, err = parseQuality(q, entityType, ti.Doc, row)
 		return
 	}
 	return

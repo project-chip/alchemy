@@ -9,9 +9,12 @@ import (
 	"github.com/project-chip/alchemy/matter/types"
 )
 
-func parseQuality(s string, entityType types.EntityType, doc *asciidoc.Document, element asciidoc.Element) matter.Quality {
+func parseQuality(s string, entityType types.EntityType, doc *asciidoc.Document, element asciidoc.Element) (matter.Quality, error) {
 
-	q := matter.ParseQuality(s)
+	q, err := matter.ParseQuality(s)
+	if err != nil {
+		return q, newGenericParseError(NewSource(doc, element), "error parsing quality: %w", err)
+	}
 	if allowed, ok := matter.AllowedQualities[entityType]; ok {
 		if q&allowed != q {
 			disallowed := q ^ (q & allowed)
@@ -21,5 +24,5 @@ func parseQuality(s string, entityType types.EntityType, doc *asciidoc.Document,
 			}
 		}
 	}
-	return q
+	return q, nil
 }

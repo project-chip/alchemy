@@ -3,6 +3,7 @@ package sdk
 import (
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/project-chip/alchemy/asciidoc/parse"
 	"github.com/project-chip/alchemy/errata"
@@ -300,16 +301,19 @@ func applyTypeName(typeNames map[string]string, name string) string {
 	return name
 }
 
-func overrideQuality(override *errata.SDKType, defaultQuality matter.Quality) matter.Quality {
+func overrideQuality(override *errata.SDKType, defaultQuality matter.Quality) (matter.Quality, error) {
 	if override.Quality == "" {
-		return defaultQuality
+		return defaultQuality, nil
 	}
-	switch override.Quality {
-	case "none":
-		return matter.QualityNone
-	default:
-		return matter.ParseQuality(override.Quality)
+	return parseErrataQuality(override.Quality)
+}
+
+// parseErrataQuality parses a quality string from errata, where "none" in any case means no qualities.
+func parseErrataQuality(s string) (matter.Quality, error) {
+	if strings.EqualFold(s, "none") {
+		return matter.QualityNone, nil
 	}
+	return matter.ParseQuality(s)
 }
 
 func overrideAccess(override *errata.SDKType, entityType types.EntityType, defaultAccess matter.Access) (matter.Access, error) {

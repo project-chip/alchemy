@@ -1,8 +1,10 @@
 package matter
 
 import (
+	"fmt"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/project-chip/alchemy/matter/types"
 )
@@ -61,14 +63,21 @@ func init() {
 	}
 }
 
-func ParseQuality(s string) Quality {
+// ParseQuality parses quality identifiers, such as "F X", optionally separated by whitespace.
+// It returns an error if s contains anything else.
+func ParseQuality(s string) (Quality, error) {
 	var q Quality
 	for _, r := range s {
 		if qi, ok := identifierQualities[r]; ok {
 			q |= qi
+			continue
 		}
+		if unicode.IsSpace(r) {
+			continue
+		}
+		return QualityNone, fmt.Errorf("unknown quality identifier %q in %q", r, s)
 	}
-	return q
+	return q, nil
 }
 
 func (q Quality) Has(o Quality) bool {

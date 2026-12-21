@@ -58,7 +58,11 @@ func (library *Library) toClusterRequirement(reader asciidoc.Reader, deviceType 
 		err = newGenericParseError(row, "unknown client/server value: \"%s\"", cs)
 		return
 	}
-	cr.Quality = matter.ParseQuality(q)
+	cr.Quality, err = matter.ParseQuality(q)
+	if err != nil {
+		err = newGenericParseError(row, "error reading Quality column: %w", err)
+		return
+	}
 	cr.Conformance = ti.ReadConformance(library, row, matter.TableColumnConformance)
 	return
 }

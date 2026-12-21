@@ -89,7 +89,11 @@ func addExtraTypes(extraTypes *errata.SDKTypes, entities []types.Entity) error {
 				f.Fallback = constraint.ParseLimit(ef.Fallback)
 			}
 			if ef.Quality != "" {
-				f.Quality = matter.ParseQuality(ef.Quality)
+				var err error
+				f.Quality, err = parseErrataQuality(ef.Quality)
+				if err != nil {
+					return fmt.Errorf("failed to parse quality string %q for extra struct field %s in struct %s from errata: %w", ef.Quality, ef.Name, name, err)
+				}
 			}
 			if ef.Access != "" {
 				var parsed bool
@@ -247,7 +251,11 @@ func addExtraEvents(cluster *matter.Cluster, extra *errata.SDKType) error {
 				field.Fallback = constraint.ParseLimit(f.Fallback)
 			}
 			if f.Quality != "" {
-				field.Quality = matter.ParseQuality(f.Quality)
+				var err error
+				field.Quality, err = parseErrataQuality(f.Quality)
+				if err != nil {
+					return fmt.Errorf("failed to parse quality string %q for extra event field %s in event %s in cluster %s from errata: %w", f.Quality, f.Name, name, cluster.Name, err)
+				}
 			}
 			if f.Access != "" {
 				var parsed bool
@@ -304,7 +312,11 @@ func addExtraAttributes(cluster *matter.Cluster, extra *errata.SDKType) error {
 			field.Fallback = constraint.ParseLimit(a.Fallback)
 		}
 		if a.Quality != "" {
-			field.Quality = matter.ParseQuality(a.Quality)
+			var err error
+			field.Quality, err = parseErrataQuality(a.Quality)
+			if err != nil {
+				return fmt.Errorf("failed to parse quality string %q for extra attribute %s in cluster %s from errata: %w", a.Quality, name, cluster.Name, err)
+			}
 		}
 		field.SetParent(cluster)
 		cluster.Attributes = append(cluster.Attributes, field)
@@ -372,7 +384,11 @@ func addExtraCommands(cluster *matter.Cluster, extra *errata.SDKType) error {
 				field.Fallback = constraint.ParseLimit(f.Fallback)
 			}
 			if f.Quality != "" {
-				field.Quality = matter.ParseQuality(f.Quality)
+				var err error
+				field.Quality, err = parseErrataQuality(f.Quality)
+				if err != nil {
+					return fmt.Errorf("failed to parse quality string %q for extra command field %s in command %s in cluster %s from errata: %w", f.Quality, f.Name, name, cluster.Name, err)
+				}
 			}
 			if f.Access != "" {
 				var parsed bool
