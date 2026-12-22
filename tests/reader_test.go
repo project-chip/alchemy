@@ -2304,18 +2304,25 @@ var readerTestIfdefWithAllRequiredAttributesSetIncludesContent = &asciidoc.Docum
 		&asciidoc.EmptyLine{
 			Text: "",
 		},
-		&asciidoc.String{
-			Value: "ifdef::holygrail+swallow[]",
+		&asciidoc.IfDef{
+			Attributes: asciidoc.AttributeNames{
+				"holygrail",
+				"swallow",
+			},
+			Union:  1,
+			Inline: false,
 		},
-		&asciidoc.NewLine{},
 		&asciidoc.String{
 			Value: "Our quest is complete!",
 		},
 		&asciidoc.NewLine{},
-		&asciidoc.String{
-			Value: "endif::holygrail+swallow[]",
+		&asciidoc.EndIf{
+			Attributes: asciidoc.AttributeNames{
+				"holygrail",
+				"swallow",
+			},
+			Union: 1,
 		},
-		&asciidoc.NewLine{},
 	},
 }
 
@@ -2324,18 +2331,25 @@ var readerTestIfdefWithMissingRequiredAttributesDoesNotIncludeContent = &asciido
 		&asciidoc.EmptyLine{
 			Text: "",
 		},
-		&asciidoc.String{
-			Value: "ifdef::holygrail+swallow[]",
+		&asciidoc.IfDef{
+			Attributes: asciidoc.AttributeNames{
+				"holygrail",
+				"swallow",
+			},
+			Union:  1,
+			Inline: false,
 		},
-		&asciidoc.NewLine{},
 		&asciidoc.String{
 			Value: "Our quest is complete!",
 		},
 		&asciidoc.NewLine{},
-		&asciidoc.String{
-			Value: "endif::holygrail+swallow[]",
+		&asciidoc.EndIf{
+			Attributes: asciidoc.AttributeNames{
+				"holygrail",
+				"swallow",
+			},
+			Union: 1,
 		},
-		&asciidoc.NewLine{},
 	},
 }
 
@@ -2450,18 +2464,25 @@ var readerTestIfndefWithNoRequiredAttributesSetIncludesContent = &asciidoc.Docum
 		&asciidoc.EmptyLine{
 			Text: "",
 		},
-		&asciidoc.String{
-			Value: "ifndef::holygrail+swallow[]",
+		&asciidoc.IfNDef{
+			Attributes: asciidoc.AttributeNames{
+				"holygrail",
+				"swallow",
+			},
+			Union:  1,
+			Inline: false,
 		},
-		&asciidoc.NewLine{},
 		&asciidoc.String{
 			Value: "Our quest is complete!",
 		},
 		&asciidoc.NewLine{},
-		&asciidoc.String{
-			Value: "endif::holygrail+swallow[]",
+		&asciidoc.EndIf{
+			Attributes: asciidoc.AttributeNames{
+				"holygrail",
+				"swallow",
+			},
+			Union: 1,
 		},
-		&asciidoc.NewLine{},
 	},
 }
 
@@ -2470,18 +2491,25 @@ var readerTestIfndefWithAllRequiredAttributesSetDoesNotIncludeContent = &asciido
 		&asciidoc.EmptyLine{
 			Text: "",
 		},
-		&asciidoc.String{
-			Value: "ifndef::holygrail+swallow[]",
+		&asciidoc.IfNDef{
+			Attributes: asciidoc.AttributeNames{
+				"holygrail",
+				"swallow",
+			},
+			Union:  1,
+			Inline: false,
 		},
-		&asciidoc.NewLine{},
 		&asciidoc.String{
 			Value: "Our quest is complete!",
 		},
 		&asciidoc.NewLine{},
-		&asciidoc.String{
-			Value: "endif::holygrail+swallow[]",
+		&asciidoc.EndIf{
+			Attributes: asciidoc.AttributeNames{
+				"holygrail",
+				"swallow",
+			},
+			Union: 1,
 		},
-		&asciidoc.NewLine{},
 	},
 }
 
@@ -2490,18 +2518,25 @@ var readerTestIfndefWithAtLeastOneRequiredAttributesSetDoesNotIncludeContent = &
 		&asciidoc.EmptyLine{
 			Text: "",
 		},
-		&asciidoc.String{
-			Value: "ifndef::holygrail+swallow[]",
+		&asciidoc.IfNDef{
+			Attributes: asciidoc.AttributeNames{
+				"holygrail",
+				"swallow",
+			},
+			Union:  1,
+			Inline: false,
 		},
-		&asciidoc.NewLine{},
 		&asciidoc.String{
 			Value: "Our quest is complete!",
 		},
 		&asciidoc.NewLine{},
-		&asciidoc.String{
-			Value: "endif::holygrail+swallow[]",
+		&asciidoc.EndIf{
+			Attributes: asciidoc.AttributeNames{
+				"holygrail",
+				"swallow",
+			},
+			Union: 1,
 		},
-		&asciidoc.NewLine{},
 	},
 }
 

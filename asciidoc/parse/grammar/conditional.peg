@@ -36,30 +36,19 @@ EndIfDef = EndIfDefStatement attributes:(ConditionalAttributes)? "[]"  AnySpaces
     return asciidoc.NewEndIf(attr, union), nil
 }
 
-ConditionalAttributes = ConditionalAttributesAny / ConditionalAttributesAll
+// All needs at least one "+", so a single name falls through to Any.
+// As in Asciidoctor, a name next to a separator may be empty, and an empty name is never set.
+ConditionalAttributes = ConditionalAttributesAll / ConditionalAttributesAny
 
-ConditionalAttributesAny = names:(
-    name:AttributeEntryName AnySpaces ","? AnySpaces 
-    &{
-        return len(name.(string)) > 0, nil
-    }
-    {
-        return asciidoc.AttributeName(name.(string)), nil
-    }
-)+ {
-    return conditionalAttributes{names:cast[any, asciidoc.AttributeName](names.([]any)), union: asciidoc.ConditionalUnionAny}, nil
+ConditionalAttributesAny = first:AttributeEntryName? rest:(AnySpaces "," AnySpaces name:AttributeEntryName? { return name, nil })* AnySpaces &{
+    // Asciidoctor rejects a directive with no target at all.
+    return first != nil || len(rest.([]any)) > 0, nil
+} {
+    return newConditionalAttributes(first, rest, asciidoc.ConditionalUnionAny), nil
 }
 
-ConditionalAttributesAll = names:(
-    name:AttributeEntryName AnySpaces "+"? AnySpaces 
-    &{
-        return len(name.(string)) > 0, nil
-    }
-    {
-        return asciidoc.AttributeName(name.(string)), nil
-    }
-)+ {
-    return conditionalAttributes{names:cast[any, asciidoc.AttributeName](names.([]any)), union: asciidoc.ConditionalUnionAll}, nil
+ConditionalAttributesAll = first:AttributeEntryName? rest:(AnySpaces "+" AnySpaces name:AttributeEntryName? { return name, nil })+ AnySpaces {
+    return newConditionalAttributes(first, rest, asciidoc.ConditionalUnionAll), nil
 }
 
 InlineConditionalContent = !"]" InlineElement+ 
