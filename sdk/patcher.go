@@ -341,16 +341,23 @@ func applyTypeName(typeNames map[string]string, name string) string {
 	return name
 }
 
-func overrideQuality(override *errata.SDKType, defaultQuality matter.QualityValue) matter.QualityValue {
+func overrideQuality(override *errata.SDKType, defaultQuality matter.QualityValue) (matter.QualityValue, error) {
 	if override.Quality == "" {
-		return defaultQuality
+		return defaultQuality, nil
 	}
-	switch strings.ToLower(override.Quality) {
-	case "none":
-		return matter.NewQualityValue(matter.QualityNone)
-	default:
-		return matter.ParseQuality(override.Quality)
+	return parseErrataQuality(override.Quality)
+}
+
+// parseErrataQuality parses a quality string from errata, where "none" in any case means no qualities.
+func parseErrataQuality(s string) (matter.QualityValue, error) {
+	if strings.EqualFold(s, "none") {
+		return matter.NewQualityValue(matter.QualityNone), nil
 	}
+	q := matter.ParseQuality(s)
+	if q.Invalid {
+		return matter.QualityValue{}, fmt.Errorf("invalid quality: %q", s)
+	}
+	return q, nil
 }
 
 // parseFallback treats a fallback of "none" as if the spec had left the Fallback cell blank.

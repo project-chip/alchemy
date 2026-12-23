@@ -72,7 +72,7 @@ func (f *Field) Inherit(parent *Field) {
 			f.Conformance = parent.Conformance.CloneSet()
 		}
 	}
-	if f.Quality.IsEmpty() && !parent.Quality.Invalid {
+	if f.Quality.IsEmpty() && !f.Quality.Invalid && !parent.Quality.Invalid {
 		f.Quality = parent.Quality
 	}
 	if constraint.IsBlankLimit(f.Fallback) {

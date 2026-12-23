@@ -582,6 +582,7 @@ func validateDeviceTypes(spec *Specification) {
 		buildReferencedClusters(dt, referencedClusters)
 		crcv := make(conformanceValidation)
 		for _, cr := range dt.ClusterRequirements {
+			validateQuality(spec, cr, cr.Quality)
 			if cr.Cluster == nil {
 				continue
 			}
@@ -597,6 +598,7 @@ func validateDeviceTypes(spec *Specification) {
 		ercv := make(conformanceValidation)
 		for _, er := range dt.ElementRequirements {
 			validateAccess(spec, er, er.Access)
+			validateQuality(spec, er, er.Quality)
 			validateElementRequirement(spec, dt, er, referencedClusters)
 			ercv.add(er, er.Conformance)
 		}
@@ -607,6 +609,7 @@ func validateDeviceTypes(spec *Specification) {
 				continue
 			}
 			validateAccess(spec, der.ElementRequirement, der.ElementRequirement.Access)
+			validateQuality(spec, der.ElementRequirement, der.ElementRequirement.Quality)
 			validateElementRequirement(spec, der.DeviceType, der.ElementRequirement, referencedClusters)
 			cdercv.add(der.ElementRequirement, der.ElementRequirement.Conformance)
 		}

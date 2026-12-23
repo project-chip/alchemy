@@ -18,6 +18,9 @@ func parseQuality(s string, entityType types.EntityType, doc *asciidoc.Document,
 			// This is still in use in a bunch of places to support Zigbee, so we'll ignore it for now
 			slog.Warn("Invalid quality on entity", slog.String("disallowed", remnant.String()), slog.String("entityType", entityType.String()), log.Path("source", NewSource(doc, element)))
 			q.Invalid = true
+			if q.Text == "" {
+				q.Text = s
+			}
 		}
 	}
 	return q

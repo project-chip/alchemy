@@ -1,6 +1,7 @@
 package disco
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/project-chip/alchemy/errata"
@@ -35,6 +36,9 @@ func (b *Baller) fixQualityCells(cxt *discoContext, subSection *subSection) (err
 			continue
 		}
 		quality := matter.ParseQuality(vc)
+		if quality.Invalid {
+			return fmt.Errorf("error parsing quality %q in section %s in %s", vc, cxt.library.SectionName(subSection.section), cxt.doc.Path)
+		}
 		replacementQuality := quality.String()
 		if vc != replacementQuality {
 			setCellString(qualityCell, replacementQuality)

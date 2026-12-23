@@ -220,6 +220,7 @@ func validateCommands(spec *Specification) {
 			}
 			nu.check(spec, command)
 			cv.add(command, command.Conformance)
+			validateQuality(spec, command, command.Quality)
 			validateFields(spec, command, command.Fields)
 		}
 
@@ -238,6 +239,7 @@ func validateCommands(spec *Specification) {
 				idcu.check(spec, command.ID, command)
 			}
 			nu.check(spec, command)
+			validateQuality(spec, command, command.Quality)
 			validateFields(spec, command, command.Fields)
 		}
 	}
