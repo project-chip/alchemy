@@ -322,3 +322,106 @@ func TestBitOverrideNameErrorsWhenBitmapLosesTheBit(t *testing.T) {
 		t.Error("AfterDataModelResolution succeeded, want an error for the missing bit")
 	}
 }
+
+func TestResolveAtomicOperationsBindsAtomicResponse(t *testing.T) {
+	s := parseTestSpec(t, map[string]string{
+		"src/data_model/Data-Model.adoc": "= Data Model\n\n" +
+			"== Global Elements\n\n" +
+			".Global Commands\n" +
+			"[options=\"header\",valign=\"middle\"]\n" +
+			"|===\n" +
+			"| ID    | Name           | Direction        | Response       | Access | Conformance\n" +
+			"| 0xFE s| AtomicRequest  | client => server | AtomicResponse | O      | desc\n" +
+			"| 0xFD s| AtomicResponse | client <= server | N              |        | AtomicRequest\n" +
+			"|===\n",
+		"src/app_clusters/AtomicCluster.adoc": clusterDoc("Atomic Test", "0x0405", "Base",
+			"== Attributes\n\n"+
+				"[options=\"header\",valign=\"middle\"]\n"+
+				"|===\n"+
+				"| ID     | Name         | Type  | Constraint | Quality | Default | Access | Conformance\n"+
+				"| 0x0000 | AtomicValue  | uint8 | all        | T       | 0       | RW VO  | M\n"+
+				"|===\n"),
+	}, "")
+
+	cluster := s.ClustersByName["Atomic Test"]
+	if cluster == nil {
+		t.Fatal("Atomic Test cluster not parsed")
+	}
+	var atomicReq, atomicResp *matter.Command
+	for _, cmd := range cluster.Commands {
+		switch cmd.Name {
+		case "AtomicRequest":
+			atomicReq = cmd
+		case "AtomicResponse":
+			atomicResp = cmd
+		}
+	}
+	if atomicReq == nil || atomicResp == nil {
+		t.Fatalf("expected AtomicRequest and AtomicResponse commands on cluster, got req=%v resp=%v", atomicReq, atomicResp)
+	}
+	if atomicReq.Response == nil || atomicReq.Response.Entity != atomicResp {
+		t.Fatalf("AtomicRequest.Response.Entity = %v, want %v", atomicReq.Response, atomicResp)
+	}
+}
+
+func TestForceGlobalRedirectsWhenGlobalAlreadyExists(t *testing.T) {
+	s := parseTestSpec(t, map[string]string{
+		"src/app_clusters/GlobalMeasurements.adoc": "= Global Measurements\n\n" +
+			"== Data Types\n\n" +
+			"[[ref_MeasurementTypeEnum, MeasurementTypeEnum]]\n" +
+			"=== MeasurementTypeEnum Type\n\n" +
+			"This data type is derived from enum16.\n\n" +
+			"[options=\"header\",valign=\"middle\"]\n" +
+			"|===\n" +
+			"| Value | Name         | Summary | Conformance\n" +
+			"| 0    s| Unspecified  |         | M\n" +
+			"| 17   s| SoilMoisture |         | M\n" +
+			"|===\n",
+		"src/app_clusters/EnergyCluster.adoc": clusterDoc("Energy Test", "0x0406", "Base",
+			"== Data Types\n\n"+
+				"[[ref_LocalMeasurementTypeEnum, MeasurementTypeEnum]]\n"+
+				"=== MeasurementTypeEnum Type\n\n"+
+				"This data type is derived from enum16.\n\n"+
+				"[options=\"header\",valign=\"middle\"]\n"+
+				"|===\n"+
+				"| Value | Name        | Summary | Conformance\n"+
+				"| 0    s| Unspecified |         | M\n"+
+				"|===\n\n"+
+				"== Attributes\n\n"+
+				"[options=\"header\",valign=\"middle\"]\n"+
+				"|===\n"+
+				"| ID     | Name     | Type                              | Constraint | Quality | Default | Access | Conformance\n"+
+				"| 0x0000 | MeasType | <<ref_LocalMeasurementTypeEnum>>  | all        |         | 0       | R V    | M\n"+
+				"|===\n"),
+	},
+		"errata:\n"+
+			"  src/app_clusters/EnergyCluster.adoc:\n"+
+			"    sdk:\n"+
+			"      types:\n"+
+			"        enums:\n"+
+			"          MeasurementTypeEnum:\n"+
+			"            force-global: true\n")
+
+	cluster := s.ClustersByName["Energy Test"]
+	if cluster == nil {
+		t.Fatal("Energy Test cluster not parsed")
+	}
+	for _, en := range cluster.Enums {
+		if en.Name == "MeasurementTypeEnum" {
+			t.Fatalf("expected MeasurementTypeEnum removed from cluster.Enums when force-global: true, still present")
+		}
+	}
+	var measAttr *matter.Field
+	for _, a := range cluster.Attributes {
+		if a.Name == "MeasType" {
+			measAttr = a
+			break
+		}
+	}
+	if measAttr == nil || measAttr.Type == nil {
+		t.Fatal("MeasType attribute not found")
+	}
+	if _, isGlobal := s.GlobalObjects[measAttr.Type.Entity]; !isGlobal {
+		t.Fatalf("MeasType.Type.Entity (%v) is not in spec.GlobalObjects", measAttr.Type.Entity)
+	}
+}

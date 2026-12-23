@@ -29,7 +29,8 @@ func WithSkipSharedEntities(skip bool) ApplyErrataOption {
 type Patcher struct {
 	options applyErrataOptions
 
-	bitRenames map[bitRef]string
+	bitRenames   map[bitRef]string
+	forcedGlobal map[types.Entity]types.Entity
 }
 
 // bitRef names a bit by its bitmap and position, because data model resolution can replace a bitmap's bits with copies (Bitmap.Inherit)
@@ -64,7 +65,8 @@ type patch struct {
 	globalStructs map[string]*matter.Struct
 
 	// bitRenames, when set, collects bit override-names to apply after data model resolution; when nil, they apply at once
-	bitRenames map[bitRef]string
+	bitRenames   map[bitRef]string
+	forcedGlobal map[types.Entity]types.Entity
 }
 
 func (p *patch) patchGlobalObjects() (err error) {
@@ -122,12 +124,14 @@ func (patcher *Patcher) BeforeDataModelResolution(spec *spec.Specification) (err
 		return
 	}
 	patcher.bitRenames = make(map[bitRef]string)
+	patcher.forcedGlobal = make(map[types.Entity]types.Entity)
 	p := &patch{
 		spec:          spec,
 		globalEnums:   make(map[string]*matter.Enum),
 		globalBitmaps: make(map[string]*matter.Bitmap),
 		globalStructs: make(map[string]*matter.Struct),
 		bitRenames:    patcher.bitRenames,
+		forcedGlobal:  patcher.forcedGlobal,
 	}
 	err = p.patchGlobalObjects()
 	if err != nil {
@@ -190,6 +194,34 @@ func (patcher *Patcher) BeforeDataModelResolution(spec *spec.Specification) (err
 
 func (p *Patcher) AfterDataModelResolution(s *spec.Specification) (err error) {
 	resolveAtomicOperations(s)
+	if len(p.forcedGlobal) > 0 {
+		for cluster := range s.Clusters {
+			cluster.TraverseDataTypes(func(parent, entity types.Entity) parse.SearchShould {
+				target, ok := p.forcedGlobal[entity]
+				if !ok {
+					return parse.SearchShouldContinue
+				}
+				switch parent := parent.(type) {
+				case *matter.Field:
+					fieldType := parent.Type
+					if fieldType == nil {
+						break
+					}
+					if fieldType.IsArray() {
+						fieldType = fieldType.EntryType
+					}
+					if fieldType == nil {
+						break
+					}
+					fieldType.Entity = target
+					s.DataTypeRefs.Remove(cluster, entity)
+					s.DataTypeRefs.Add(cluster, target)
+				}
+				return parse.SearchShouldContinue
+			})
+		}
+		p.forcedGlobal = nil
+	}
 	// Bit renames wait for data model resolution too, but come before copying force-local types, so that copies keep them
 	for ref, name := range p.bitRenames {
 		err = ref.rename(name)
