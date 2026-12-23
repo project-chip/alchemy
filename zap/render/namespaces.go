@@ -20,7 +20,7 @@ import (
 )
 
 // namespaceIDEnumName names the enum that lists every standard namespace ID.
-const namespaceIDEnumName = "SemanticTagNamespaceId"
+const namespaceIDEnumName = "SemanticTagNamespaceID"
 
 type NamespacePatcher struct {
 	sdkRoot     string
