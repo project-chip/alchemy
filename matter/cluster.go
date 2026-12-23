@@ -7,11 +7,11 @@ import (
 )
 
 type ClusterClassification struct {
-	Hierarchy string  `json:"hierarchy,omitempty"`
-	Role      string  `json:"role,omitempty"`
-	Scope     string  `json:"scope,omitempty"`
-	PICS      string  `json:"pics,omitempty"`
-	Quality   Quality `json:"quality,omitempty"`
+	Hierarchy string       `json:"hierarchy,omitempty"`
+	Role      string       `json:"role,omitempty"`
+	Scope     string       `json:"scope,omitempty"`
+	PICS      string       `json:"pics,omitempty"`
+	Quality   QualityValue `json:"quality,omitempty"`
 }
 
 type ClusterGroup struct {

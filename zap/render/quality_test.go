@@ -52,26 +52,26 @@ func TestAttributeQualityPersistence(t *testing.T) {
 	for _, test := range []struct {
 		name     string
 		extended bool
-		quality  matter.Quality
+		quality  matter.QualityValue
 		existing string
 		want     map[string]string
 	}{
-		{"fixed", false, matter.QualityFixed, "", map[string]string{"persistence": "fixed"}},
-		{"fixed_change_omitted", false, matter.QualityFixed | matter.QualityChangedOmitted, "", map[string]string{"changeOmitted": "true", "persistence": "fixed"}},
-		{"fixed_nullable", false, matter.QualityFixed | matter.QualityNullable, "", map[string]string{"persistence": "fixed"}},
-		{"change_omitted", false, matter.QualityChangedOmitted, "", map[string]string{"changeOmitted": "true"}},
-		{"non_volatile", false, matter.QualityNonVolatile, "", nil},
-		{"none", false, matter.QualityNone, "", nil},
-		{"existing_change_omitted_now_fixed", false, matter.QualityFixed | matter.QualityChangedOmitted, `<attribute><quality changeOmitted="true"/></attribute>`, map[string]string{"changeOmitted": "true", "persistence": "fixed"}},
-		{"existing_fixed_no_longer_fixed", false, matter.QualityChangedOmitted, `<attribute><quality changeOmitted="true" persistence="fixed"/></attribute>`, map[string]string{"changeOmitted": "true"}},
+		{"fixed", false, matter.NewQualityValue(matter.QualityFixed), "", map[string]string{"persistence": "fixed"}},
+		{"fixed_change_omitted", false, matter.NewQualityValue(matter.QualityFixed | matter.QualityChangedOmitted), "", map[string]string{"changeOmitted": "true", "persistence": "fixed"}},
+		{"fixed_nullable", false, matter.NewQualityValue(matter.QualityFixed | matter.QualityNullable), "", map[string]string{"persistence": "fixed"}},
+		{"change_omitted", false, matter.NewQualityValue(matter.QualityChangedOmitted), "", map[string]string{"changeOmitted": "true"}},
+		{"non_volatile", false, matter.NewQualityValue(matter.QualityNonVolatile), "", nil},
+		{"none", false, matter.NewQualityValue(matter.QualityNone), "", nil},
+		{"existing_change_omitted_now_fixed", false, matter.NewQualityValue(matter.QualityFixed | matter.QualityChangedOmitted), `<attribute><quality changeOmitted="true"/></attribute>`, map[string]string{"changeOmitted": "true", "persistence": "fixed"}},
+		{"existing_fixed_no_longer_fixed", false, matter.NewQualityValue(matter.QualityChangedOmitted), `<attribute><quality changeOmitted="true" persistence="fixed"/></attribute>`, map[string]string{"changeOmitted": "true"}},
 		// Default mode writes persistence only for F, so any other persistence value is removed.
-		{"existing_non_volatile", false, matter.QualityChangedOmitted | matter.QualityNonVolatile, `<attribute><quality changeOmitted="true" persistence="nonVolatile"/></attribute>`, map[string]string{"changeOmitted": "true"}},
-		{"existing_fixed_quality_removed", false, matter.QualityNone, `<attribute><quality persistence="fixed"/></attribute>`, nil},
-		{"extended_fixed", true, matter.QualityFixed, "", map[string]string{"persistence": "fixed"}},
-		{"extended_non_volatile", true, matter.QualityNonVolatile, "", map[string]string{"persistence": "nonVolatile"}},
-		{"extended_existing_persistence_fixed", true, matter.QualityFixed, `<attribute><quality persistence="fixed"/></attribute>`, map[string]string{"persistence": "fixed"}},
-		{"extended_existing_fixed_attribute", true, matter.QualityFixed, `<attribute><quality fixed="true"/></attribute>`, map[string]string{"persistence": "fixed"}},
-		{"extended_existing_fixed_no_longer_fixed", true, matter.QualityChangedOmitted, `<attribute><quality changeOmitted="true" fixed="true" persistence="fixed"/></attribute>`, map[string]string{"changeOmitted": "true"}},
+		{"existing_non_volatile", false, matter.NewQualityValue(matter.QualityChangedOmitted | matter.QualityNonVolatile), `<attribute><quality changeOmitted="true" persistence="nonVolatile"/></attribute>`, map[string]string{"changeOmitted": "true"}},
+		{"existing_fixed_quality_removed", false, matter.NewQualityValue(matter.QualityNone), `<attribute><quality persistence="fixed"/></attribute>`, nil},
+		{"extended_fixed", true, matter.NewQualityValue(matter.QualityFixed), "", map[string]string{"persistence": "fixed"}},
+		{"extended_non_volatile", true, matter.NewQualityValue(matter.QualityNonVolatile), "", map[string]string{"persistence": "nonVolatile"}},
+		{"extended_existing_persistence_fixed", true, matter.NewQualityValue(matter.QualityFixed), `<attribute><quality persistence="fixed"/></attribute>`, map[string]string{"persistence": "fixed"}},
+		{"extended_existing_fixed_attribute", true, matter.NewQualityValue(matter.QualityFixed), `<attribute><quality fixed="true"/></attribute>`, map[string]string{"persistence": "fixed"}},
+		{"extended_existing_fixed_no_longer_fixed", true, matter.NewQualityValue(matter.QualityChangedOmitted), `<attribute><quality changeOmitted="true" fixed="true" persistence="fixed"/></attribute>`, map[string]string{"changeOmitted": "true"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			cluster := matter.NewCluster(nil)
@@ -115,7 +115,7 @@ func TestFieldQualityPersistence(t *testing.T) {
 			field := matter.NewField(nil, nil, test.fieldType)
 			field.ID = matter.NewNumber(0)
 			field.Name = "SyntheticField"
-			field.Quality = matter.QualityFixed
+			field.Quality = matter.NewQualityValue(matter.QualityFixed)
 			field.Conformance = conformance.Set{&conformance.Mandatory{}}
 			element := etree.NewElement("item")
 			newQualityTestRenderer(test.extended).setFieldAttributes(element, test.parentType, field, matter.FieldSet{field}, false)

@@ -7,7 +7,7 @@ import (
 	"github.com/project-chip/alchemy/matter/types"
 )
 
-func (cr *configuratorRenderer) requiresQuality(entityType types.EntityType, q matter.Quality) bool {
+func (cr *configuratorRenderer) requiresQuality(entityType types.EntityType, q matter.QualityValue) bool {
 	allowed, ok := matter.AllowedQualities[entityType]
 	if !ok {
 		return false
@@ -18,7 +18,7 @@ func (cr *configuratorRenderer) requiresQuality(entityType types.EntityType, q m
 	return q.Any(allowed & (matter.QualityChangedOmitted | matter.QualityLargeMessage | matter.QualityFixed))
 }
 
-func (cr *configuratorRenderer) setQuality(parent *etree.Element, entityType types.EntityType, q matter.Quality, alternatives ...string) {
+func (cr *configuratorRenderer) setQuality(parent *etree.Element, entityType types.EntityType, q matter.QualityValue, alternatives ...string) {
 	requiresQuality := cr.requiresQuality(entityType, q)
 	if requiresQuality {
 		for _, el := range parent.SelectElements("quality") {
@@ -42,7 +42,7 @@ func (cr *configuratorRenderer) setQuality(parent *etree.Element, entityType typ
 
 }
 
-func (cr *configuratorRenderer) setQualityAttributes(element *etree.Element, q matter.Quality) {
+func (cr *configuratorRenderer) setQualityAttributes(element *etree.Element, q matter.QualityValue) {
 	setQualityAttribute(element, "changeOmitted", q, matter.QualityChangedOmitted)
 	setQualityAttribute(element, "largeMessage", q, matter.QualityLargeMessage)
 	if cr.generator.options.ExtendedQuality {
@@ -66,7 +66,7 @@ func (cr *configuratorRenderer) setQualityAttributes(element *etree.Element, q m
 	}
 }
 
-func setQualityAttribute(element *etree.Element, name string, quality matter.Quality, desiredQuality matter.Quality) {
+func setQualityAttribute(element *etree.Element, name string, quality matter.QualityValue, desiredQuality matter.Quality) {
 	if quality.Has(desiredQuality) {
 		element.CreateAttr(name, "true")
 	} else {

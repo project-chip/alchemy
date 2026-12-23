@@ -174,7 +174,7 @@ func ifOptionalHelper(conf conformance.Conformance, options *raymond.Options) st
 	return options.Inverse()
 }
 
-func ifNullableHelper(conf matter.Quality, options *raymond.Options) string {
+func ifNullableHelper(conf matter.QualityValue, options *raymond.Options) string {
 	if conf.Has(matter.QualityNullable) {
 		return options.Fn()
 	}

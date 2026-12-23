@@ -1,6 +1,7 @@
 package matter
 
 import (
+	"log/slog"
 	"slices"
 	"strings"
 
@@ -26,6 +27,12 @@ const (
 
 	QualityAll = QualityNullable | QualityNonVolatile | QualityFixed | QualityScene | QualityReportable | QualityChangedOmitted | QualityDiagnostics | QualitySingleton | QualityLargeMessage | QualitySourceAttribution | QualityAtomicWrite | QualityQuieterReporting
 )
+
+type QualityValue struct {
+	quality Quality
+	Invalid bool
+	Text    string
+}
 
 var identifierQualities = map[rune]Quality{
 	'X': QualityNullable,
@@ -61,28 +68,57 @@ func init() {
 	}
 }
 
-func ParseQuality(s string) Quality {
-	var q Quality
+func NewQualityValue(q Quality) QualityValue {
+	return QualityValue{quality: q}
+}
+
+func ParseQuality(s string) QualityValue {
+	var q QualityValue = QualityValue{}
 	for _, r := range s {
-		if qi, ok := identifierQualities[r]; ok {
-			q |= qi
+		if r == ' ' {
+			continue
 		}
+		if qi, ok := identifierQualities[r]; ok {
+			q.quality |= qi
+		} else {
+			slog.Info("INVALID QUALITY CHAR", "c", r)
+			q.Invalid = true
+		}
+	}
+	if q.Invalid {
+		q.Text = s
 	}
 	return q
 }
 
-func (q Quality) Has(o Quality) bool {
-	return (q & o) == o
+func (q QualityValue) Is(o Quality) bool {
+	return q.quality == o
 }
 
-func (q Quality) Any(o Quality) bool {
-	return (q & o) != QualityNone
+func (q QualityValue) Has(o Quality) bool {
+	return (q.quality & o) == o
 }
 
-func (q Quality) String() string {
+func (q QualityValue) Clear(o Quality) QualityValue {
+	return QualityValue{quality: q.quality &^ o, Invalid: q.Invalid, Text: q.Text}
+}
+
+func (q QualityValue) HasOnly(o Quality) bool {
+	return q.Clear(o).quality == QualityNone
+}
+
+func (q QualityValue) Any(o Quality) bool {
+	return (q.quality & o) != QualityNone
+}
+
+func (q QualityValue) IsEmpty() bool {
+	return q.quality == QualityNone
+}
+
+func (q QualityValue) String() string {
 	var qualities []rune
 	for tq, i := range qualityIdentifiers {
-		if (q & tq) == tq {
+		if (q.quality & tq) == tq {
 			qualities = append(qualities, i)
 		}
 	}
@@ -97,6 +133,6 @@ func (q Quality) String() string {
 	return sb.String()
 }
 
-func (q *Quality) Inherit(oq Quality) {
-	*q = (*q | oq)
+func (q *QualityValue) Inherit(oq Quality) {
+	q.quality |= oq
 }

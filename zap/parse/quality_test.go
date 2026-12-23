@@ -8,7 +8,7 @@ import (
 	"github.com/project-chip/alchemy/matter"
 )
 
-func parseQualityString(t *testing.T, s string) matter.Quality {
+func parseQualityString(t *testing.T, s string) matter.QualityValue {
 	t.Helper()
 	d := xml.NewDecoder(strings.NewReader(s))
 	for {
@@ -38,7 +38,7 @@ func TestParseQualityPersistence(t *testing.T) {
 		{"change_omitted_persistence_fixed", `<quality changeOmitted="true" persistence="fixed"/>`, matter.QualityChangedOmitted | matter.QualityFixed},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if got := parseQualityString(t, test.xml); got != test.want {
+			if got := parseQualityString(t, test.xml); got != matter.NewQualityValue(test.want) {
 				t.Fatalf("quality = %v, want %v", got, test.want)
 			}
 		})

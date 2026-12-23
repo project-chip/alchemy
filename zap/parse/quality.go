@@ -8,7 +8,8 @@ import (
 	"github.com/project-chip/alchemy/matter"
 )
 
-func parseQuality(d *xml.Decoder, e xml.StartElement) (q matter.Quality, err error) {
+func parseQuality(d *xml.Decoder, e xml.StartElement) (qv matter.QualityValue, err error) {
+	var q matter.Quality
 	for _, a := range e.Attr {
 		switch a.Name.Local {
 		case "changeOmitted":
@@ -41,6 +42,7 @@ func parseQuality(d *xml.Decoder, e xml.StartElement) (q matter.Quality, err err
 			return
 		}
 	}
+	qv = matter.NewQualityValue(q)
 	for {
 		var tok xml.Token
 		tok, err = d.Token()

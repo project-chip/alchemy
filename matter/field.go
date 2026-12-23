@@ -17,7 +17,7 @@ type Field struct {
 	Type *types.DataType `json:"type,omitempty"`
 
 	Constraint  constraint.Constraint `json:"constraint,omitempty"`
-	Quality     Quality               `json:"quality,omitempty"`
+	Quality     QualityValue          `json:"quality,omitempty"`
 	Access      Access                `json:"access,omitempty"`
 	Fallback    constraint.Limit      `json:"fallback,omitempty"`
 	Conformance conformance.Set       `json:"conformance,omitempty"`
@@ -72,7 +72,7 @@ func (f *Field) Inherit(parent *Field) {
 			f.Conformance = parent.Conformance.CloneSet()
 		}
 	}
-	if f.Quality == QualityNone {
+	if f.Quality.IsEmpty() && !parent.Quality.Invalid {
 		f.Quality = parent.Quality
 	}
 	if constraint.IsBlankLimit(f.Fallback) {

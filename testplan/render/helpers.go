@@ -9,7 +9,7 @@ import (
 	"github.com/project-chip/alchemy/matter/types"
 )
 
-func ifHasQualityHelper(q matter.Quality, quality string, options *raymond.Options) raymond.SafeString {
+func ifHasQualityHelper(q matter.QualityValue, quality string, options *raymond.Options) raymond.SafeString {
 	var hasQuality bool
 	switch quality {
 	case "nullable":
