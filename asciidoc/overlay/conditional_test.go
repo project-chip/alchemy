@@ -33,14 +33,6 @@ func TestConditionalUnions(t *testing.T) {
 		{"ifdef::a[]", "endif::a[]", nil, false},
 		{"ifndef::a[]", "endif::[]", []asciidoc.AttributeName{"a"}, false},
 		{"ifndef::a[]", "endif::[]", nil, true},
-		// Empty names, which are never set, behave as in Asciidoctor.
-		{"ifdef::a,[]", "endif::[]", []asciidoc.AttributeName{"a"}, true},
-		{"ifdef::a,[]", "endif::[]", nil, false},
-		{"ifdef::a,,b[]", "endif::[]", []asciidoc.AttributeName{"b"}, true},
-		{"ifdef::,[]", "endif::[]", []asciidoc.AttributeName{"a"}, false},
-		{"ifndef::,[]", "endif::[]", []asciidoc.AttributeName{"a"}, true},
-		{"ifdef::a+[]", "endif::[]", []asciidoc.AttributeName{"a"}, false},
-		{"ifndef::a+[]", "endif::[]", []asciidoc.AttributeName{"a"}, true},
 	} {
 		t.Run(fmt.Sprintf("%s %s set %v", tc.opener, tc.closer, tc.set), func(t *testing.T) {
 			input := tc.opener + "\nInside.\n" + tc.closer + "\nOutside.\n"

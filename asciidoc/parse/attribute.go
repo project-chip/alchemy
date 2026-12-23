@@ -36,19 +36,6 @@ type conditionalAttributes struct {
 	union asciidoc.ConditionalUnion
 }
 
-// newConditionalAttributes takes the names of a conditional's target, each of which is nil if it is empty.
-func newConditionalAttributes(first any, rest any, union asciidoc.ConditionalUnion) conditionalAttributes {
-	name := func(n any) asciidoc.AttributeName {
-		s, _ := n.(string)
-		return asciidoc.AttributeName(s)
-	}
-	names := []asciidoc.AttributeName{name(first)}
-	for _, n := range rest.([]any) {
-		names = append(names, name(n))
-	}
-	return conditionalAttributes{names: names, union: union}
-}
-
 type crossReferenceBrackets struct {
 	Label      asciidoc.Elements
 	Attributes []asciidoc.Attribute
