@@ -1,6 +1,9 @@
 package sdk
 
 import (
+	"fmt"
+	"strings"
+
 	"github.com/project-chip/alchemy/errata"
 	"github.com/project-chip/alchemy/matter"
 	"github.com/project-chip/alchemy/matter/conformance"
@@ -17,11 +20,15 @@ func (p *patch) applyErrataToStruct(st *matter.Struct, typeOverrides *errata.SDK
 		if ast.OverrideName != "" {
 			st.Name = ast.OverrideName
 		}
-		switch ast.FabricScoping {
-		case "none":
-			st.FabricScoping = matter.FabricScopingUnscoped
-		case "fabric-scoped":
-			st.FabricScoping = matter.FabricScopingScoped
+		if ast.FabricScoping != "" {
+			switch strings.ToLower(ast.FabricScoping) {
+			case "none":
+				st.FabricScoping = matter.FabricScopingUnscoped
+			case "fabric-scoped":
+				st.FabricScoping = matter.FabricScopingScoped
+			default:
+				return fmt.Errorf("unknown fabric scoping errata value: %q", ast.FabricScoping)
+			}
 		}
 		err := p.applyErrataToFields(st.Fields, ast)
 		if err != nil {
