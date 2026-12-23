@@ -4,6 +4,7 @@ import (
 	"github.com/project-chip/alchemy/cmd/common"
 	"github.com/project-chip/alchemy/internal/files"
 	"github.com/project-chip/alchemy/internal/pipeline"
+	"github.com/project-chip/alchemy/matter"
 	"github.com/project-chip/alchemy/matter/spec"
 	"github.com/project-chip/alchemy/sdk"
 	"github.com/project-chip/alchemy/zap/render"
@@ -86,6 +87,7 @@ func (z *ZAP) Run(cc *Context) (err error) {
 	var patchedDeviceTypes, patchedNamespaces, clusterList, indexDocs, zclJson pipeline.FileSet
 
 	var clusterAliases pipeline.Map[string, []string]
+	var clusterDefines pipeline.Map[*matter.Cluster, string]
 	if clusters.Size() > 0 {
 
 		var templateGenerator *render.TemplateGenerator
@@ -98,6 +100,7 @@ func (z *ZAP) Run(cc *Context) (err error) {
 			return
 		}
 		clusterAliases = templateGenerator.ClusterAliases
+		clusterDefines = templateGenerator.ClusterDefines
 
 		globalObjectRenderer := render.NewGlobalObjectsRenderer(specification, z.SdkRoot, templateGenerator)
 		globalObjectFiles, err = pipeline.Collective(cc, z.ProcessingOptions, globalObjectRenderer, globalObjectDependencies)
@@ -129,7 +132,7 @@ func (z *ZAP) Run(cc *Context) (err error) {
 
 	if clusters.Size() > 0 {
 
-		clusterListPatcher := render.NewClusterListPatcher(specification, z.SdkRoot)
+		clusterListPatcher := render.NewClusterListPatcher(specification, z.SdkRoot, clusterDefines)
 		clusterList, err = pipeline.Collective(cc, z.ProcessingOptions, clusterListPatcher, clusters)
 		if err != nil {
 			return
