@@ -15,8 +15,8 @@ import (
 // another cluster, when the referencing cluster's document marks them with force-local in its types errata.
 // Global types marked with force-local are handled before data model resolution by applyErrataLocality.
 //
-// It must run after data type resolution, so field types point to their entities, and before renames, as
-// the errata use spec names. The referencing document's types errata is applied to each copy at that point,
+// It must run after data type resolution, so field types point to their entities, and before type-names renames,
+// as the errata use spec names. The referencing document's types errata is applied to each copy at that point,
 // so overrides that need resolving (e.g. an override-type naming a custom type) are not resolved on the copy;
 // simple overrides such as constraints work as expected.
 func copyForceLocalTypes(s *spec.Specification) (err error) {
