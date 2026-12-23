@@ -350,7 +350,7 @@ func overrideQuality(override *errata.SDKType, defaultQuality matter.QualityValu
 
 // parseErrataQuality parses a quality string from errata, where "none" in any case means no qualities.
 func parseErrataQuality(s string) (matter.QualityValue, error) {
-	if strings.EqualFold(s, "none") {
+	if strings.EqualFold(strings.TrimSpace(s), "none") {
 		return matter.NewQualityValue(matter.QualityNone), nil
 	}
 	q := matter.ParseQuality(s)

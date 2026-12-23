@@ -603,13 +603,20 @@ func validateDeviceTypes(spec *Specification) {
 			ercv.add(er, er.Conformance)
 		}
 		ercv.check(spec)
+		for _, dcr := range dt.ComposedDeviceTypeClusterRequirements {
+			if dcr.ClusterRequirement != nil {
+				validateQuality(spec, dcr.ClusterRequirement, dcr.ClusterRequirement.Quality)
+			}
+		}
 		cdercv := make(conformanceValidation)
 		for _, der := range dt.ComposedDeviceTypeElementRequirements {
+			if der.ElementRequirement != nil {
+				validateQuality(spec, der.ElementRequirement, der.ElementRequirement.Quality)
+			}
 			if der.DeviceType == nil {
 				continue
 			}
 			validateAccess(spec, der.ElementRequirement, der.ElementRequirement.Access)
-			validateQuality(spec, der.ElementRequirement, der.ElementRequirement.Quality)
 			validateElementRequirement(spec, der.DeviceType, der.ElementRequirement, referencedClusters)
 			cdercv.add(der.ElementRequirement, der.ElementRequirement.Conformance)
 		}

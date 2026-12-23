@@ -38,8 +38,7 @@ func (library *Library) toClusterRequirement(reader asciidoc.Reader, deviceType 
 	if err != nil {
 		return
 	}
-	var q string
-	q, err = ti.ReadString(reader, row, matter.TableColumnQuality)
+	cr.Quality, err = ti.ReadQuality(reader, row, types.EntityTypeCluster, matter.TableColumnQuality)
 	if err != nil {
 		return
 	}
@@ -58,7 +57,6 @@ func (library *Library) toClusterRequirement(reader asciidoc.Reader, deviceType 
 		err = newGenericParseError(row, "unknown client/server value: \"%s\"", cs)
 		return
 	}
-	cr.Quality = matter.ParseQuality(q)
 	cr.Conformance = ti.ReadConformance(library, row, matter.TableColumnConformance)
 	return
 }

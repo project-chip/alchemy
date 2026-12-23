@@ -78,6 +78,7 @@ func TestClusterRequirementQuality(t *testing.T) {
 		{"blank", "", matter.QualityNone, false},
 		{"singleton", "I", matter.QualitySingleton, false},
 		{"word", "None", matter.QualityNone, true},
+		{"disallowed for cluster", "X", matter.QualityNullable, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			_, info := readSyntheticTable(t, "|===\n|ID |Cluster |Client/Server |Quality |Conformance\n|0x0006 |On/Off |Server |"+test.cell+" |M\n|===\n")
@@ -120,6 +121,14 @@ func TestValidateNonFieldQualities(t *testing.T) {
 	er.Quality = matter.ParseQuality("BadER")
 	dt.ElementRequirements = append(dt.ElementRequirements, &er)
 
+	composedCR := matter.NewClusterRequirement(dt, nil)
+	composedCR.Quality = matter.ParseQuality("BadComposedCR")
+	dt.ComposedDeviceTypeClusterRequirements = append(dt.ComposedDeviceTypeClusterRequirements, matter.NewDeviceTypeClusterRequirement(dt, composedCR, nil))
+
+	composedER := matter.NewElementRequirement(dt, nil)
+	composedER.Quality = matter.ParseQuality("BadComposedER")
+	dt.ComposedDeviceTypeElementRequirements = append(dt.ComposedDeviceTypeElementRequirements, matter.NewDeviceTypeElementRequirement(dt, &composedER, nil))
+
 	s := &Specification{
 		BaseDeviceType: matter.NewDeviceType(nil),
 		Clusters:       map[*matter.Cluster]struct{}{cluster: {}},
@@ -134,7 +143,7 @@ func TestValidateNonFieldQualities(t *testing.T) {
 			got[iqe.Quality] = true
 		}
 	}
-	for _, want := range []string{"None", "BadCmd", "BadCR", "BadER"} {
+	for _, want := range []string{"None", "BadCmd", "BadCR", "BadER", "BadComposedCR", "BadComposedER"} {
 		if !got[want] {
 			t.Errorf("missing InvalidQualityError for %q; got %v", want, got)
 		}

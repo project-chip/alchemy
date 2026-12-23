@@ -18,6 +18,7 @@ func TestApplyErrataToFieldQuality(t *testing.T) {
 		{"absent keeps the spec quality", "", matter.QualityNullable, false},
 		{"lowercase none clears", "none", matter.QualityNone, false},
 		{"capitalized None clears", "None", matter.QualityNone, false},
+		{"whitespace around None clears", " None ", matter.QualityNone, false},
 		{"letters replace", "F N", matter.QualityFixed | matter.QualityNonVolatile, false},
 		{"word", "Nullable", matter.QualityNone, true},
 		{"comma separated", "F, N", matter.QualityNone, true},
