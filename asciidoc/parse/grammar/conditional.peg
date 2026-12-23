@@ -39,26 +39,26 @@ EndIfDef = EndIfDefStatement attributes:(ConditionalAttributes)? "[]"  AnySpaces
 ConditionalAttributes = ConditionalAttributesAny / ConditionalAttributesAll
 
 ConditionalAttributesAny = names:(
-    name:AttributeEntryName AnySpaces ","? AnySpaces 
+    name:AttributeEntryName  ("," &AttributeEntryName)?
     &{
         return len(name.(string)) > 0, nil
     }
     {
         return asciidoc.AttributeName(name.(string)), nil
     }
-)+ {
+)+ &"[" {
     return conditionalAttributes{names:cast[any, asciidoc.AttributeName](names.([]any)), union: asciidoc.ConditionalUnionAny}, nil
 }
 
 ConditionalAttributesAll = names:(
-    name:AttributeEntryName AnySpaces "+"? AnySpaces 
+    name:AttributeEntryName  ("+" &AttributeEntryName)?
     &{
         return len(name.(string)) > 0, nil
     }
     {
         return asciidoc.AttributeName(name.(string)), nil
     }
-)+ {
+)+ &"[" {
     return conditionalAttributes{names:cast[any, asciidoc.AttributeName](names.([]any)), union: asciidoc.ConditionalUnionAll}, nil
 }
 
