@@ -25,6 +25,8 @@ type TemplateGenerator struct {
 	options TemplateOptions
 
 	ClusterAliases pipeline.Map[string, []string]
+	// ClusterDefines maps each rendered cluster to the text of its define element, whether existing or generated
+	ClusterDefines pipeline.Map[*matter.Cluster, string]
 }
 
 func NewTemplateGenerator(spec *spec.Specification, pipelineOptions pipeline.ProcessingOptions, sdkRoot string, options TemplateOptions) (*TemplateGenerator, error) {
@@ -33,6 +35,7 @@ func NewTemplateGenerator(spec *spec.Specification, pipelineOptions pipeline.Pro
 		pipeline:       pipelineOptions,
 		sdkRoot:        sdkRoot,
 		ClusterAliases: pipeline.NewConcurrentMap[string, []string](),
+		ClusterDefines: pipeline.NewConcurrentMap[*matter.Cluster, string](),
 		options:        options,
 	}
 	if spec.Root != "" {
