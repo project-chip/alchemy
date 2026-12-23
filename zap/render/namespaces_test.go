@@ -1,6 +1,9 @@
 package render
 
 import (
+	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -26,7 +29,7 @@ func TestMatterNamespaceName(t *testing.T) {
 
 func TestRemoveEnumsReportsEnumsNoNamespaceGenerates(t *testing.T) {
 	doc := etree.NewDocument()
-	err := doc.ReadFromString(`<configurator><enum name="SemanticTagNamespaceId"/><enum name="ClosureTag"/><enum name="HandTypedTag"/><struct name="Kept"/></configurator>`)
+	err := doc.ReadFromString(`<configurator><enum name="SemanticTagNamespaceID"/><enum name="ClosureTag"/><enum name="HandTypedTag"/><struct name="Kept"/></configurator>`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,5 +45,34 @@ func TestRemoveEnumsReportsEnumsNoNamespaceGenerates(t *testing.T) {
 	}
 	if configurator.SelectElement("struct") == nil {
 		t.Error("removeEnums removed a non-enum element")
+	}
+}
+
+func TestNamespacePatcherGeneratesSDKNamespaceIDEnumName(t *testing.T) {
+	sdkRoot := t.TempDir()
+	xmlDir := filepath.Join(sdkRoot, "src/app/zap-templates/zcl/data-model/chip")
+	if err := os.MkdirAll(xmlDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(xmlDir, "semantic-tag-namespace-enums.xml"), []byte(`<configurator><enum name="SemanticTagNamespaceID" type="enum8"/></configurator>`), 0644); err != nil {
+		t.Fatal(err)
+	}
+	specification := &spec.Specification{Namespaces: []*matter.Namespace{{ID: matter.NewNumber(7), Name: "Common Position"}}}
+
+	outputs, err := NewNamespacePatcher(sdkRoot, specification).Process(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := etree.NewDocument()
+	if err := doc.ReadFromBytes(outputs[0].Content); err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range doc.SelectElement("configurator").SelectElements("enum") {
+		names = append(names, e.SelectAttrValue("name", ""))
+	}
+	// The SDK's generated code refers to the namespace ID enum by this name.
+	if want := []string{"SemanticTagNamespaceID", "PositionTag"}; !slices.Equal(names, want) {
+		t.Errorf("generated enums %v, want %v", names, want)
 	}
 }
