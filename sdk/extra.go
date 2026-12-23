@@ -86,7 +86,7 @@ func addExtraTypes(extraTypes *errata.SDKTypes, entities []types.Entity) error {
 				f.Conformance = conformance.Set{&conformance.Mandatory{}}
 			}
 			if ef.Fallback != "" {
-				f.Fallback = constraint.ParseLimit(ef.Fallback)
+				f.Fallback = parseFallback(ef.Fallback)
 			}
 			if ef.Quality != "" {
 				f.Quality = matter.ParseQuality(ef.Quality)
@@ -244,7 +244,7 @@ func addExtraEvents(cluster *matter.Cluster, extra *errata.SDKType) error {
 				field.Conformance = conformance.ParseConformance(f.Conformance)
 			}
 			if f.Fallback != "" {
-				field.Fallback = constraint.ParseLimit(f.Fallback)
+				field.Fallback = parseFallback(f.Fallback)
 			}
 			if f.Quality != "" {
 				field.Quality = matter.ParseQuality(f.Quality)
@@ -301,7 +301,7 @@ func addExtraAttributes(cluster *matter.Cluster, extra *errata.SDKType) error {
 			field.Constraint = constraint.ParseString(a.Constraint)
 		}
 		if a.Fallback != "" {
-			field.Fallback = constraint.ParseLimit(a.Fallback)
+			field.Fallback = parseFallback(a.Fallback)
 		}
 		if a.Quality != "" {
 			field.Quality = matter.ParseQuality(a.Quality)
@@ -369,7 +369,7 @@ func addExtraCommands(cluster *matter.Cluster, extra *errata.SDKType) error {
 				field.Conformance = conformance.ParseConformance(f.Conformance)
 			}
 			if f.Fallback != "" {
-				field.Fallback = constraint.ParseLimit(f.Fallback)
+				field.Fallback = parseFallback(f.Fallback)
 			}
 			if f.Quality != "" {
 				field.Quality = matter.ParseQuality(f.Quality)

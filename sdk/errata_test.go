@@ -3,7 +3,9 @@ package sdk
 import (
 	"testing"
 
+	"github.com/project-chip/alchemy/errata"
 	"github.com/project-chip/alchemy/matter"
+	"github.com/project-chip/alchemy/matter/constraint"
 	"github.com/project-chip/alchemy/matter/spec"
 	"github.com/project-chip/alchemy/matter/types"
 )
@@ -93,5 +95,40 @@ func TestPatchLabelClusterClonesStructWhenSkippingSharedEntities(t *testing.T) {
 	}
 	if userLabelAttr.Type.EntryType.Entity != clone {
 		t.Fatalf("expected User Label attribute to reference cloned LabelStruct")
+	}
+}
+
+func TestApplyErrataToFieldFallback(t *testing.T) {
+	tests := []struct {
+		name      string
+		fallback  string
+		wantBlank bool
+		wantValue string
+	}{
+		{name: "unset keeps spec fallback", fallback: "", wantValue: "5"},
+		{name: "value replaces spec fallback", fallback: "7", wantValue: "7"},
+		{name: "none clears spec fallback", fallback: "none", wantBlank: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			field := matter.NewField(nil, nil, types.EntityTypeStructField)
+			field.Fallback = constraint.ParseLimit("5")
+
+			err := (&patch{}).applyErrataToField(field, &errata.SDKType{Fallback: tt.fallback})
+			if err != nil {
+				t.Fatalf("applyErrataToField returned error: %v", err)
+			}
+
+			if tt.wantBlank {
+				// Blank is what a spec table yields for an empty Fallback cell.
+				if !constraint.IsBlankLimit(field.Fallback) {
+					t.Fatalf("expected blank fallback, got %#v", field.Fallback)
+				}
+				return
+			}
+			if got := field.Fallback.ASCIIDocString(nil); got != tt.wantValue {
+				t.Fatalf("expected fallback %q, got %q", tt.wantValue, got)
+			}
+		})
 	}
 }
