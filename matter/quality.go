@@ -1,9 +1,10 @@
 package matter
 
 import (
-	"log/slog"
+	"encoding/json"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/project-chip/alchemy/matter/types"
 )
@@ -72,23 +73,25 @@ func NewQualityValue(q Quality) QualityValue {
 	return QualityValue{quality: q}
 }
 
+// ParseQuality parses quality identifiers, such as "F X", optionally separated by whitespace.
+// If s contains any unknown characters, it returns an invalid QualityValue with no quality bits set.
 func ParseQuality(s string) QualityValue {
-	var q QualityValue = QualityValue{}
+	var q QualityValue
 	for _, r := range s {
-		if r == ' ' {
+		if unicode.IsSpace(r) {
 			continue
 		}
 		if qi, ok := identifierQualities[r]; ok {
 			q.quality |= qi
 		} else {
-			slog.Info("INVALID QUALITY CHAR", "c", r)
-			q.Invalid = true
+			return QualityValue{Invalid: true, Text: s}
 		}
 	}
-	if q.Invalid {
-		q.Text = s
-	}
 	return q
+}
+
+func (q QualityValue) MarshalJSON() ([]byte, error) {
+	return json.Marshal(q.quality)
 }
 
 func (q QualityValue) Is(o Quality) bool {

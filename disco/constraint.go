@@ -1,6 +1,7 @@
 package disco
 
 import (
+	"fmt"
 	"log/slog"
 
 	"github.com/project-chip/alchemy/asciidoc"
@@ -51,6 +52,9 @@ func (b *Baller) fixConstraintCells(cxt *discoContext, section *asciidoc.Section
 				continue
 			}
 			quality = matter.ParseQuality(vc)
+			if quality.Invalid {
+				return fmt.Errorf("error parsing quality %q in section %s in %s", vc, cxt.library.SectionName(section), cxt.doc.Path)
+			}
 
 		}
 		c = simplifyConstraints(c, dataType, quality)

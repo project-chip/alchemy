@@ -114,7 +114,11 @@ func (p *patch) applyErrataToField(field *matter.Field, override *errata.SDKType
 	if override.Value != "" {
 		field.ID = matter.ParseNumber(override.Value)
 	}
-	field.Quality = overrideQuality(override, field.Quality)
+	quality, err := overrideQuality(override, field.Quality)
+	if err != nil {
+		return fmt.Errorf("failed to parse quality override for field %s: %w", field.Name, err)
+	}
+	field.Quality = quality
 	access, err := overrideAccess(override, field.EntityType(), field.Access)
 	if err != nil {
 		return err

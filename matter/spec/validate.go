@@ -10,6 +10,7 @@ import (
 )
 
 func Validate(spec *Specification) {
+	validateClusters(spec)
 	validateAttributes(spec)
 	validateCommands(spec)
 	validateEvents(spec)
@@ -18,6 +19,12 @@ func Validate(spec *Specification) {
 	validateStructs(spec)
 	validateDeviceTypes(spec)
 	validateNamespaces(spec)
+}
+
+func validateClusters(spec *Specification) {
+	for c := range spec.Clusters {
+		validateQuality(spec, c, c.Quality)
+	}
 }
 
 func stripNonAlphabeticalCharacters(s string) string {
