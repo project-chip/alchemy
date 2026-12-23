@@ -313,17 +313,12 @@ func overrideQuality(override *errata.SDKType, defaultQuality matter.Quality) ma
 	}
 }
 
-// overrideFallback treats a fallback of "none" as if the spec had left the Fallback cell blank.
-func overrideFallback(override *errata.SDKType, defaultFallback constraint.Limit) constraint.Limit {
-	if override.Fallback == "" {
-		return defaultFallback
-	}
-	switch override.Fallback {
-	case "none":
+// parseFallback treats a fallback of "none" as if the spec had left the Fallback cell blank.
+func parseFallback(fallback string) constraint.Limit {
+	if fallback == "none" {
 		return &constraint.GenericLimit{}
-	default:
-		return constraint.ParseLimit(override.Fallback)
 	}
+	return constraint.ParseLimit(fallback)
 }
 
 func overrideAccess(override *errata.SDKType, entityType types.EntityType, defaultAccess matter.Access) (matter.Access, error) {
