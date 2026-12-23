@@ -32,15 +32,15 @@ func (p *patch) applyBitmapOverride(bitmap *matter.Bitmap, override *errata.SDKT
 
 	existingBits := make(map[string]struct{}, len(bitmap.Bits))
 	for _, b := range bitmap.Bits {
-		existingBits[b.Name()] = struct{}{}
+		existingBits[p.bitName(bitmap, b)] = struct{}{}
 	}
 
 	for _, f := range override.Fields {
 		if _, found := existingBits[f.Name]; found {
 			for _, b := range bitmap.Bits {
-				if b.Name() == f.Name {
+				if p.bitName(bitmap, b) == f.Name {
 					if f.OverrideName != "" {
-						p.renameBit(b, f.OverrideName)
+						p.renameBit(bitmap, b, f.OverrideName)
 					}
 					if f.Conformance != "" {
 						b.SetConformance(conformance.ParseConformance(f.Conformance))
@@ -79,10 +79,18 @@ func (p *patch) applyBitmapOverride(bitmap *matter.Bitmap, override *errata.SDKT
 	}
 }
 
-func (p *patch) renameBit(b matter.Bit, name string) {
+// bitName is the name errata entries match a bit by: the name it is queued to take, if any, as if renames applied at once
+func (p *patch) bitName(bitmap *matter.Bitmap, b matter.Bit) string {
+	if name, ok := p.bitRenames[bitRef{bitmap: bitmap, bit: b.Bit()}]; ok {
+		return name
+	}
+	return b.Name()
+}
+
+func (p *patch) renameBit(bitmap *matter.Bitmap, b matter.Bit, name string) {
 	if p.bitRenames == nil {
 		b.SetName(name)
 		return
 	}
-	*p.bitRenames = append(*p.bitRenames, bitRename{bit: b, name: name})
+	p.bitRenames[bitRef{bitmap: bitmap, bit: b.Bit()}] = name
 }

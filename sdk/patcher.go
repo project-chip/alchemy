@@ -27,12 +27,23 @@ func WithSkipSharedEntities(skip bool) ApplyErrataOption {
 type Patcher struct {
 	options applyErrataOptions
 
-	bitRenames []bitRename
+	bitRenames map[bitRef]string
 }
 
-type bitRename struct {
-	bit  matter.Bit
-	name string
+// bitRef names a bit by its bitmap and position, because data model resolution can replace a bitmap's bits with copies (Bitmap.Inherit)
+type bitRef struct {
+	bitmap *matter.Bitmap
+	bit    string
+}
+
+func (ref bitRef) rename(name string) error {
+	for _, b := range ref.bitmap.Bits {
+		if b.Bit() == ref.bit {
+			b.SetName(name)
+			return nil
+		}
+	}
+	return fmt.Errorf("unable to apply override-name %q: bitmap %s no longer has bit %s", name, ref.bitmap.Name, ref.bit)
 }
 
 func NewPatcher(opts ...ApplyErrataOption) *Patcher {
@@ -51,7 +62,7 @@ type patch struct {
 	globalStructs map[string]*matter.Struct
 
 	// bitRenames, when set, collects bit override-names to apply after data model resolution; when nil, they apply at once
-	bitRenames *[]bitRename
+	bitRenames map[bitRef]string
 }
 
 func (p *patch) patchGlobalObjects() (err error) {
@@ -108,12 +119,13 @@ func (patcher *Patcher) BeforeDataModelResolution(spec *spec.Specification) (err
 	if spec.Errata == nil {
 		return
 	}
+	patcher.bitRenames = make(map[bitRef]string)
 	p := &patch{
 		spec:          spec,
 		globalEnums:   make(map[string]*matter.Enum),
 		globalBitmaps: make(map[string]*matter.Bitmap),
 		globalStructs: make(map[string]*matter.Struct),
-		bitRenames:    &patcher.bitRenames,
+		bitRenames:    patcher.bitRenames,
 	}
 	err = p.patchGlobalObjects()
 	if err != nil {
@@ -176,15 +188,19 @@ func (patcher *Patcher) BeforeDataModelResolution(spec *spec.Specification) (err
 
 func (p *Patcher) AfterDataModelResolution(s *spec.Specification) (err error) {
 	resolveAtomicOperations(s)
+	// Bit renames wait for data model resolution too, but come before copying force-local types, so that copies keep them
+	for ref, name := range p.bitRenames {
+		err = ref.rename(name)
+		if err != nil {
+			return
+		}
+	}
+	p.bitRenames = nil
 	err = copyForceLocalTypes(s)
 	if err != nil {
 		return
 	}
 	// We save renames for after data model resolution so that existing names are resolved correctly
-	for _, r := range p.bitRenames {
-		r.bit.SetName(r.name)
-	}
-	p.bitRenames = nil
 	spec.TraverseEntities(s, func(parentCluster *matter.Cluster, parent, entity types.Entity) parse.SearchShould {
 		doc, ok := s.DocRefs[entity]
 		if !ok {
