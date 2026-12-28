@@ -121,9 +121,9 @@ func TestValidateNonFieldQualities(t *testing.T) {
 	er.Quality = matter.ParseQuality("BadER")
 	dt.ElementRequirements = append(dt.ElementRequirements, &er)
 
-	composedCR := matter.NewClusterRequirement(dt, nil)
+	composedCR := matter.NewDeviceTypeClusterRequirement(dt, nil)
 	composedCR.Quality = matter.ParseQuality("BadComposedCR")
-	dt.ComposedDeviceTypeClusterRequirements = append(dt.ComposedDeviceTypeClusterRequirements, matter.NewDeviceTypeClusterRequirement(dt, composedCR, nil))
+	dt.ComposedDeviceTypeClusterRequirements = append(dt.ComposedDeviceTypeClusterRequirements, composedCR)
 
 	composedER := matter.NewElementRequirement(dt, nil)
 	composedER.Quality = matter.ParseQuality("BadComposedER")

@@ -250,9 +250,11 @@ func renderLogicalLimit(parent *etree.Element, limit *constraint.LogicalLimit, d
 	default:
 		el = parent
 	}
-	renderConstraintLimit(el, el, limit.Left, dataType, name, parentEntity)
+	op := el.CreateElement("operand")
+	renderConstraintLimit(op, op, limit.Left, dataType, name, parentEntity)
 	for _, r := range limit.Right {
-		renderConstraintLimit(el, el, r, dataType, name, parentEntity)
+		op = el.CreateElement("operand")
+		renderConstraintLimit(op, op, r, dataType, name, parentEntity)
 	}
 }
 
