@@ -10,9 +10,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/beevik/etree"
+	"github.com/project-chip/alchemy/errata"
 	"github.com/project-chip/alchemy/internal/pipeline"
 	"github.com/project-chip/alchemy/matter"
 	"github.com/project-chip/alchemy/matter/spec"
+	"github.com/project-chip/alchemy/zap"
 )
 
 func testClusterDoc(name string, id string) string {
@@ -165,4 +168,137 @@ func TestClusterListKeysMatchClusterDefines(t *testing.T) {
 	if got := slices.Sorted(maps.Keys(patched.ClientDirectories)); !slices.Equal(got, want) {
 		t.Errorf("ClientDirectories keys = %v, want %v", got, want)
 	}
+}
+
+func TestClusterListEmptyDefineAndNilMaps(t *testing.T) {
+	docs := map[string]string{
+		"src/service_device_management/BasicInformationCluster.adoc":              testClusterDoc("Basic Information", "0x0028"),
+		"src/service_device_management/BridgedDeviceBasicInformationCluster.adoc": testClusterDoc("Bridged Device Basic Information", "0x0039"),
+		"src/device_types/BaseDeviceType.adoc": "= Base Device Type\n\n" +
+			"== Cluster Requirements\n\n" +
+			"[options=\"header\",valign=\"middle\"]\n" +
+			"|===\n" +
+			"| Cluster ID | Cluster Name      | Client/Server | Quality | Conformance\n" +
+			"| 0x0028     | Basic Information | Server        |         | O\n" +
+			"|===\n",
+		"src/device_types/RootNode.adoc":    testDeviceTypeDoc("Root Node", "0x0016"),
+		"src/app_clusters/EmptyDefine.adoc": testClusterDoc("Empty Define", "0xFFF1FC02"),
+	}
+	main := "= Main\n\n:leveloffset: +1\n\n"
+	for _, name := range slices.Sorted(maps.Keys(docs)) {
+		main += "include::" + strings.TrimPrefix(name, "src/") + "[]\n\n"
+	}
+	specFiles := maps.Clone(docs)
+	specFiles["src/main.adoc"] = main
+	specFiles[filepath.Join(".github", "alchemy", "config.yaml")] = "libraries:\n" +
+		"  - name: Main\n" +
+		"    root-document: src/main.adoc\n"
+	specRoot := t.TempDir()
+	writeTestFiles(t, specRoot, specFiles)
+
+	sdkRoot := t.TempDir()
+	writeTestFiles(t, sdkRoot, map[string]string{
+		"src/app/zap_cluster_list.json": `{
+			"ClientDirectories": {},
+			"ServerDirectories": {
+				"BASIC_INFORMATION_CLUSTER": ["basic-information"],
+				"BRIDGED_DEVICE_BASIC_INFORMATION_CLUSTER": ["bridged-device-basic-information-server"]
+			}
+		}`,
+		"src/app/zap-templates/zcl/data-model/chip/empty-define-cluster.xml": `<?xml version="1.0"?>
+<configurator>
+  <domain name="CHIP"/>
+  <cluster>
+    <domain>General</domain>
+    <name>Empty Define</name>
+    <code>0xFFF1FC02</code>
+    <define></define>
+  </cluster>
+</configurator>
+`,
+	})
+
+	cxt := context.Background()
+	options := pipeline.ProcessingOptions{Serial: true, NoProgress: true}
+	specification, specDocs, err := spec.Parse(cxt, spec.ParserOptions{Root: specRoot}, options, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clusters, _, _, err := SplitZAPDocs(cxt, specification, specDocs)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("empty_define_falls_back_to_name", func(t *testing.T) {
+		generator := &TemplateGenerator{
+			spec:           specification,
+			sdkRoot:        sdkRoot,
+			ClusterAliases: pipeline.NewConcurrentMap[string, []string](),
+			ClusterDefines: pipeline.NewConcurrentMap[*matter.Cluster, string](),
+		}
+		if _, err := pipeline.Parallel(cxt, options, generator, clusters); err != nil {
+			t.Fatal(err)
+		}
+		clusterList, err := pipeline.Collective(cxt, options, NewClusterListPatcher(specification, sdkRoot, generator.ClusterDefines), clusters)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var patched struct {
+			ClientDirectories map[string][]string
+			ServerDirectories map[string][]string
+		}
+		clusterList.Range(func(path string, data *pipeline.Data[[]byte]) bool {
+			err = json.Unmarshal(data.Content, &patched)
+			return false
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []string{
+			"BASIC_INFORMATION_CLUSTER",
+			"BRIDGED_DEVICE_BASIC_INFORMATION_CLUSTER",
+			"EMPTY_DEFINE_CLUSTER",
+		}
+		if got := slices.Sorted(maps.Keys(patched.ServerDirectories)); !slices.Equal(got, want) {
+			t.Errorf("ServerDirectories keys = %v, want %v", got, want)
+		}
+		if got := slices.Sorted(maps.Keys(patched.ClientDirectories)); !slices.Equal(got, want) {
+			t.Errorf("ClientDirectories keys = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("nil_cluster_defines_in_patcher", func(t *testing.T) {
+		clusterList, err := pipeline.Collective(cxt, options, NewClusterListPatcher(specification, sdkRoot, nil), clusters)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var patched struct {
+			ServerDirectories map[string][]string
+		}
+		clusterList.Range(func(path string, data *pipeline.Data[[]byte]) bool {
+			err = json.Unmarshal(data.Content, &patched)
+			return false
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []string{
+			"BASIC_INFORMATION_CLUSTER",
+			"BRIDGED_DEVICE_BASIC_INFORMATION_CLUSTER",
+			"EMPTY_DEFINE_CLUSTER",
+		}
+		if got := slices.Sorted(maps.Keys(patched.ServerDirectories)); !slices.Equal(got, want) {
+			t.Errorf("ServerDirectories keys = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("nil_cluster_defines_in_generator", func(t *testing.T) {
+		cluster := matter.NewCluster(nil)
+		cluster.ID = matter.NewNumber(0xFFF1FC02)
+		cluster.Name = "Empty Define"
+		renderer := newConfiguratorRenderer(&TemplateGenerator{}, &zap.Configurator{Errata: &errata.SDK{}})
+		if err := renderer.populateCluster(etree.NewElement("cluster"), cluster); err != nil {
+			t.Fatal(err)
+		}
+	})
 }

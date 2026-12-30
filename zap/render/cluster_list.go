@@ -74,8 +74,10 @@ func (p ClusterListPatcher) Process(cxt context.Context, inputs []*pipeline.Data
 				name = strings.ToUpper(matter.CaseWithSeparator(name, '_'))
 				if alias, ok := errata.SDK.ClusterListKeys[name]; ok {
 					name = alias
-				} else if define, ok := p.clusterDefines.Load(e); ok {
-					name = define
+				} else if p.clusterDefines != nil {
+					if define, ok := p.clusterDefines.Load(e); ok && define != "" {
+						name = define
+					}
 				}
 				names = append(names, name)
 			}
