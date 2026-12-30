@@ -19,12 +19,14 @@ import (
 )
 
 type ClusterListPatcher struct {
-	spec    *spec.Specification
-	sdkRoot string
+	spec           *spec.Specification
+	sdkRoot        string
+	clusterDefines pipeline.Map[*matter.Cluster, string]
 }
 
-func NewClusterListPatcher(spec *spec.Specification, sdkRoot string) *ClusterListPatcher {
-	return &ClusterListPatcher{spec: spec, sdkRoot: sdkRoot}
+// NewClusterListPatcher returns a patcher that keys clusters by their defines in clusterDefines, which TemplateGenerator must already have filled in
+func NewClusterListPatcher(spec *spec.Specification, sdkRoot string, clusterDefines pipeline.Map[*matter.Cluster, string]) *ClusterListPatcher {
+	return &ClusterListPatcher{spec: spec, sdkRoot: sdkRoot, clusterDefines: clusterDefines}
 }
 
 func (p ClusterListPatcher) Name() string {
@@ -70,11 +72,10 @@ func (p ClusterListPatcher) Process(cxt context.Context, inputs []*pipeline.Data
 					name += " Cluster"
 				}
 				name = strings.ToUpper(matter.CaseWithSeparator(name, '_'))
-				if errata.SDK.ClusterListKeys != nil {
-					if alias, ok := errata.SDK.ClusterListKeys[name]; ok {
-						name = alias
-					}
-
+				if alias, ok := errata.SDK.ClusterListKeys[name]; ok {
+					name = alias
+				} else if define, ok := p.clusterDefines.Load(e); ok {
+					name = define
 				}
 				names = append(names, name)
 			}

@@ -134,7 +134,8 @@ func (cr *configuratorRenderer) populateCluster(clusterElement *etree.Element, c
 	}
 	xml.SetOrCreateSimpleElement(clusterElement, "name", clusterName, "domain")
 	patchNumberElement(xml.SetOrCreateSimpleElement(clusterElement, "code", "", "name", "domain"), cluster.ID)
-	xml.CreateSimpleElementIfNotExists(clusterElement, "define", define, "code", "name", "domain")
+	defineElement, _ := xml.CreateSimpleElementIfNotExists(clusterElement, "define", define, "code", "name", "domain")
+	cr.generator.ClusterDefines.Store(cluster, defineElement.Text())
 
 	descriptionElement := clusterElement.SelectElement("description")
 	if descriptionElement == nil || descriptionElement.Text() == "" {
