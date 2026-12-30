@@ -29,7 +29,8 @@ func WithSkipSharedEntities(skip bool) ApplyErrataOption {
 type Patcher struct {
 	options applyErrataOptions
 
-	bitRenames map[bitRef]string
+	bitRenames   map[bitRef]string
+	forcedGlobal map[types.Entity]types.Entity
 }
 
 // bitRef names a bit by its bitmap and position, because data model resolution can replace a bitmap's bits with copies (Bitmap.Inherit)
@@ -64,7 +65,8 @@ type patch struct {
 	globalStructs map[string]*matter.Struct
 
 	// bitRenames, when set, collects bit override-names to apply after data model resolution; when nil, they apply at once
-	bitRenames map[bitRef]string
+	bitRenames   map[bitRef]string
+	forcedGlobal map[types.Entity]types.Entity
 }
 
 func (p *patch) patchGlobalObjects() (err error) {
@@ -122,12 +124,14 @@ func (patcher *Patcher) BeforeDataModelResolution(spec *spec.Specification) (err
 		return
 	}
 	patcher.bitRenames = make(map[bitRef]string)
+	patcher.forcedGlobal = make(map[types.Entity]types.Entity)
 	p := &patch{
 		spec:          spec,
 		globalEnums:   make(map[string]*matter.Enum),
 		globalBitmaps: make(map[string]*matter.Bitmap),
 		globalStructs: make(map[string]*matter.Struct),
 		bitRenames:    patcher.bitRenames,
+		forcedGlobal:  patcher.forcedGlobal,
 	}
 	err = p.patchGlobalObjects()
 	if err != nil {
@@ -190,6 +194,37 @@ func (patcher *Patcher) BeforeDataModelResolution(spec *spec.Specification) (err
 
 func (p *Patcher) AfterDataModelResolution(s *spec.Specification) (err error) {
 	resolveAtomicOperations(s)
+	if len(p.forcedGlobal) > 0 {
+		redirectedFields := make(map[*matter.Field]types.Entity)
+		for cluster := range s.Clusters {
+			cluster.TraverseDataTypes(func(parent, entity types.Entity) parse.SearchShould {
+				target, ok := p.forcedGlobal[entity]
+				if !ok {
+					return parse.SearchShouldContinue
+				}
+				switch parent := parent.(type) {
+				case *matter.Field:
+					fieldType := parent.Type
+					if fieldType == nil {
+						break
+					}
+					if fieldType.IsArray() {
+						fieldType = fieldType.EntryType
+					}
+					if fieldType == nil {
+						break
+					}
+					fieldType.Entity = target
+					s.DataTypeRefs.Remove(parent, entity)
+					s.DataTypeRefs.Add(parent, target)
+					redirectedFields[parent] = target
+				}
+				return parse.SearchShouldContinue
+			})
+		}
+		remapForcedGlobalConstraints(s, p.forcedGlobal, redirectedFields)
+		p.forcedGlobal = nil
+	}
 	// Bit renames wait for data model resolution too, but come before copying force-local types, so that copies keep them
 	for ref, name := range p.bitRenames {
 		err = ref.rename(name)
@@ -382,4 +417,183 @@ func overrideAccess(override *errata.SDKType, entityType types.EntityType, defau
 		}
 		return defaultAccess, fmt.Errorf("failed to parse access string %q for entity type %s", override.Access, entityType)
 	}
+}
+
+func remapForcedGlobalConstraints(s *spec.Specification, forcedGlobal map[types.Entity]types.Entity, redirectedFields map[*matter.Field]types.Entity) {
+	remapField := func(field *matter.Field) {
+		scope := redirectedFields[field]
+		remapForcedGlobalConstraint(forcedGlobal, field.Constraint, scope)
+		remapForcedGlobalLimit(forcedGlobal, field.Fallback, scope)
+	}
+	for cluster := range s.Clusters {
+		for _, a := range cluster.Attributes {
+			remapField(a)
+		}
+		for _, st := range cluster.Structs {
+			for _, f := range st.Fields {
+				remapField(f)
+			}
+		}
+		for _, cmd := range cluster.Commands {
+			for _, f := range cmd.Fields {
+				remapField(f)
+			}
+		}
+		for _, ev := range cluster.Events {
+			for _, f := range ev.Fields {
+				remapField(f)
+			}
+		}
+	}
+	for o := range s.GlobalObjects {
+		if st, ok := o.(*matter.Struct); ok {
+			for _, f := range st.Fields {
+				remapField(f)
+			}
+		}
+	}
+	for _, dt := range s.DeviceTypes {
+		for _, er := range dt.ElementRequirements {
+			remapForcedGlobalConstraint(forcedGlobal, er.Constraint, nil)
+		}
+		for _, dtr := range dt.DeviceTypeRequirements {
+			remapForcedGlobalConstraint(forcedGlobal, dtr.Constraint, nil)
+		}
+	}
+}
+
+func remapForcedGlobalConstraint(forcedGlobal map[types.Entity]types.Entity, c constraint.Constraint, scope types.Entity) {
+	switch cc := c.(type) {
+	case *constraint.ExactConstraint:
+		remapForcedGlobalLimit(forcedGlobal, cc.Value, scope)
+	case *constraint.ListConstraint:
+		remapForcedGlobalConstraint(forcedGlobal, cc.Constraint, scope)
+		remapForcedGlobalConstraint(forcedGlobal, cc.EntryConstraint, scope)
+	case *constraint.MaxConstraint:
+		remapForcedGlobalLimit(forcedGlobal, cc.Maximum, scope)
+	case *constraint.MinConstraint:
+		remapForcedGlobalLimit(forcedGlobal, cc.Minimum, scope)
+	case *constraint.RangeConstraint:
+		remapForcedGlobalLimit(forcedGlobal, cc.Minimum, scope)
+		remapForcedGlobalLimit(forcedGlobal, cc.Maximum, scope)
+	case *constraint.TagListConstraint:
+		remapForcedGlobalLimit(forcedGlobal, cc.Tags, scope)
+	case *constraint.LogicalConstraint:
+		remapForcedGlobalConstraint(forcedGlobal, cc.Left, scope)
+		for _, r := range cc.Right {
+			remapForcedGlobalConstraint(forcedGlobal, r, scope)
+		}
+	case constraint.Set:
+		for _, sub := range cc {
+			remapForcedGlobalConstraint(forcedGlobal, sub, scope)
+		}
+	}
+}
+
+func remapForcedGlobalLimit(forcedGlobal map[types.Entity]types.Entity, l constraint.Limit, scope types.Entity) {
+	switch ll := l.(type) {
+	case *constraint.CharacterLimit:
+		remapForcedGlobalLimit(forcedGlobal, ll.ByteCount, scope)
+		remapForcedGlobalLimit(forcedGlobal, ll.CodepointCount, scope)
+	case *constraint.LengthLimit:
+		remapForcedGlobalLimit(forcedGlobal, ll.Reference, scope)
+	case *constraint.LogicalLimit:
+		remapForcedGlobalLimit(forcedGlobal, ll.Left, scope)
+		for _, r := range ll.Right {
+			remapForcedGlobalLimit(forcedGlobal, r, scope)
+		}
+	case *constraint.MathExpressionLimit:
+		remapForcedGlobalLimit(forcedGlobal, ll.Left, scope)
+		remapForcedGlobalLimit(forcedGlobal, ll.Right, scope)
+	case *constraint.MaxOfLimit:
+		for _, m := range ll.Maximums {
+			remapForcedGlobalLimit(forcedGlobal, m, scope)
+		}
+	case *constraint.MinOfLimit:
+		for _, m := range ll.Minimums {
+			remapForcedGlobalLimit(forcedGlobal, m, scope)
+		}
+	case *constraint.IdentifierLimit:
+		if ll.Entity != nil {
+			if remapped := remapForcedGlobalEntity(forcedGlobal, ll.Entity); remapped != nil {
+				ll.Entity = remapped
+			}
+		} else if scope != nil {
+			if resolved := lookupForcedGlobalMember(scope, ll.ID); resolved != nil {
+				ll.Entity = resolved
+			}
+		}
+		if ll.Field != nil {
+			remapForcedGlobalLimit(forcedGlobal, ll.Field, forcedGlobalScope(ll.Entity))
+		}
+	case *constraint.ReferenceLimit:
+		if ll.Entity != nil {
+			if remapped := remapForcedGlobalEntity(forcedGlobal, ll.Entity); remapped != nil {
+				ll.Entity = remapped
+			}
+		}
+		if ll.Field != nil {
+			remapForcedGlobalLimit(forcedGlobal, ll.Field, forcedGlobalScope(ll.Entity))
+		}
+	}
+}
+
+func forcedGlobalScope(entity types.Entity) types.Entity {
+	if f, ok := entity.(*matter.Field); ok && f.Type != nil {
+		if f.Type.IsArray() && f.Type.EntryType != nil {
+			return f.Type.EntryType.Entity
+		}
+		return f.Type.Entity
+	}
+	return entity
+}
+
+func remapForcedGlobalEntity(forcedGlobal map[types.Entity]types.Entity, entity types.Entity) types.Entity {
+	if entity == nil {
+		return nil
+	}
+	if target, ok := forcedGlobal[entity]; ok {
+		return target
+	}
+	parent := entity.Parent()
+	if parent == nil {
+		return nil
+	}
+	targetParent, ok := forcedGlobal[parent]
+	if !ok {
+		return nil
+	}
+	switch e := entity.(type) {
+	case *matter.EnumValue:
+		return lookupForcedGlobalMember(targetParent, e.Name)
+	case matter.Bit:
+		return lookupForcedGlobalMember(targetParent, e.Name())
+	case *matter.Field:
+		return lookupForcedGlobalMember(targetParent, e.Name)
+	}
+	return nil
+}
+
+func lookupForcedGlobalMember(entity types.Entity, name string) types.Entity {
+	switch entity := entity.(type) {
+	case *matter.Enum:
+		for _, v := range entity.Values {
+			if v.Name == name {
+				return v
+			}
+		}
+	case *matter.Bitmap:
+		for _, b := range entity.Bits {
+			if b.Name() == name {
+				return b
+			}
+		}
+	case *matter.Struct:
+		for _, f := range entity.Fields {
+			if f.Name == name {
+				return f
+			}
+		}
+	}
+	return nil
 }

@@ -11,7 +11,9 @@ import (
 
 	"github.com/project-chip/alchemy/internal/pipeline"
 	"github.com/project-chip/alchemy/matter"
+	"github.com/project-chip/alchemy/matter/constraint"
 	"github.com/project-chip/alchemy/matter/spec"
+	"github.com/project-chip/alchemy/provisional"
 )
 
 func clusterDoc(name string, id string, hierarchy string, extra string) string {
@@ -183,7 +185,7 @@ func TestFeatureOverrideNameResolvesDeviceTypeRequirement(t *testing.T) {
 		t.Errorf("HueSaturation element requirement resolved to %v, want the HS feature", requirement.Entity)
 	}
 	if len(s.Errors) != 0 {
-		t.Errorf("unexpected spec errors: %v", s.Errors)
+		t.Fatalf("unexpected spec errors: %v", s.Errors)
 	}
 }
 
@@ -320,5 +322,378 @@ func TestBitOverrideNameErrorsWhenBitmapLosesTheBit(t *testing.T) {
 
 	if err := patcher.AfterDataModelResolution(&spec.Specification{}); err == nil {
 		t.Error("AfterDataModelResolution succeeded, want an error for the missing bit")
+	}
+}
+
+func TestResolveAtomicOperationsBindsAtomicResponse(t *testing.T) {
+	s := parseTestSpec(t, map[string]string{
+		"src/data_model/Data-Model.adoc": "= Data Model\n\n" +
+			"== Global Elements\n\n" +
+			".Global Commands\n" +
+			"[options=\"header\",valign=\"middle\"]\n" +
+			"|===\n" +
+			"| ID    | Name           | Direction        | Response       | Access | Conformance\n" +
+			"| 0xFE s| AtomicRequest  | client => server | AtomicResponse | O      | desc\n" +
+			"| 0xFD s| AtomicResponse | client <= server | N              |        | AtomicRequest\n" +
+			"|===\n",
+		"src/app_clusters/AtomicCluster.adoc": clusterDoc("Atomic Test", "0x0405", "Base",
+			"== Attributes\n\n"+
+				"[options=\"header\",valign=\"middle\"]\n"+
+				"|===\n"+
+				"| ID     | Name         | Type  | Constraint | Quality | Default | Access | Conformance\n"+
+				"| 0x0000 | AtomicValue  | uint8 | all        | T       | 0       | RW VO  | M\n"+
+				"|===\n"),
+	}, "")
+
+	cluster := s.ClustersByName["Atomic Test"]
+	if cluster == nil {
+		t.Fatal("Atomic Test cluster not parsed")
+	}
+	var atomicReq, atomicResp *matter.Command
+	for _, cmd := range cluster.Commands {
+		switch cmd.Name {
+		case "AtomicRequest":
+			atomicReq = cmd
+		case "AtomicResponse":
+			atomicResp = cmd
+		}
+	}
+	if atomicReq == nil || atomicResp == nil {
+		t.Fatalf("expected AtomicRequest and AtomicResponse commands on cluster, got req=%v resp=%v", atomicReq, atomicResp)
+	}
+	if atomicReq.Response == nil || atomicReq.Response.Entity != atomicResp {
+		t.Fatalf("AtomicRequest.Response.Entity = %v, want %v", atomicReq.Response, atomicResp)
+	}
+}
+
+func TestForceGlobalRedirectsWhenGlobalAlreadyExists(t *testing.T) {
+	s := parseTestSpec(t, map[string]string{
+		"src/data_model/Data-Model.adoc": "= Data Model\n\n" +
+			"== Data Types\n\n" +
+			"[[ref_MeasurementTypeEnum, MeasurementTypeEnum]]\n" +
+			"=== MeasurementTypeEnum Type\n\n" +
+			"This data type is derived from enum16.\n\n" +
+			"[options=\"header\",valign=\"middle\"]\n" +
+			"|===\n" +
+			"| Value | Name         | Summary | Conformance\n" +
+			"| 0    s| Unspecified  |         | M\n" +
+			"| 17   s| SoilMoisture |         | M\n" +
+			"|===\n",
+		"src/app_clusters/EnergyCluster.adoc": clusterDoc("Energy Test", "0x0406", "Base",
+			"== Data Types\n\n"+
+				"[[ref_LocalMeasurementTypeEnum, MeasurementTypeEnum]]\n"+
+				"=== MeasurementTypeEnum Type\n\n"+
+				"This data type is derived from enum16.\n\n"+
+				"[options=\"header\",valign=\"middle\"]\n"+
+				"|===\n"+
+				"| Value | Name        | Summary | Conformance\n"+
+				"| 0    s| Unspecified |         | M\n"+
+				"|===\n\n"+
+				"== Attributes\n\n"+
+				"[options=\"header\",valign=\"middle\"]\n"+
+				"|===\n"+
+				"| ID     | Name     | Type                              | Constraint | Quality | Default | Access | Conformance\n"+
+				"| 0x0000 | MeasType | <<ref_LocalMeasurementTypeEnum>>  | all        |         | 0       | R V    | M\n"+
+				"|===\n"),
+	},
+		"errata:\n"+
+			"  src/app_clusters/EnergyCluster.adoc:\n"+
+			"    sdk:\n"+
+			"      types:\n"+
+			"        enums:\n"+
+			"          MeasurementTypeEnum:\n"+
+			"            force-global: true\n")
+
+	cluster := s.ClustersByName["Energy Test"]
+	if cluster == nil {
+		t.Fatal("Energy Test cluster not parsed")
+	}
+	for _, en := range cluster.Enums {
+		if en.Name == "MeasurementTypeEnum" {
+			t.Fatalf("expected MeasurementTypeEnum removed from cluster.Enums when force-global: true, still present")
+		}
+	}
+	var measAttr *matter.Field
+	for _, a := range cluster.Attributes {
+		if a.Name == "MeasType" {
+			measAttr = a
+			break
+		}
+	}
+	if measAttr == nil || measAttr.Type == nil {
+		t.Fatal("MeasType attribute not found")
+	}
+	if _, isGlobal := s.GlobalObjects[measAttr.Type.Entity]; !isGlobal {
+		t.Fatalf("MeasType.Type.Entity (%v) is not in spec.GlobalObjects", measAttr.Type.Entity)
+	}
+	globalEnum, ok := measAttr.Type.Entity.(*matter.Enum)
+	if !ok {
+		t.Fatalf("MeasType.Type.Entity type = %T, want *matter.Enum", measAttr.Type.Entity)
+	}
+	if len(globalEnum.Values) != 2 {
+		t.Fatalf("expected redirected global MeasurementTypeEnum with 2 values, got %d", len(globalEnum.Values))
+	}
+}
+
+func TestForceGlobalDataTypeRefsUsesFieldReferrer(t *testing.T) {
+	s := parseTestSpec(t, map[string]string{
+		"src/data_model/Data-Model.adoc": "= Data Model\n\n" +
+			"== Data Types\n\n" +
+			"[[ref_MeasurementTypeEnum, MeasurementTypeEnum]]\n" +
+			"=== MeasurementTypeEnum Type\n\n" +
+			"This data type is derived from enum16.\n\n" +
+			"[options=\"header\",valign=\"middle\"]\n" +
+			"|===\n" +
+			"| Value | Name         | Summary | Conformance\n" +
+			"| 0    s| Unspecified  |         | M\n" +
+			"| 17   s| SoilMoisture |         | M\n" +
+			"|===\n",
+		"src/app_clusters/EnergyCluster.adoc": clusterDoc("Energy Test", "0x0406", "Base",
+			"== Data Types\n\n"+
+				"[[ref_LocalMeasurementTypeEnum, MeasurementTypeEnum]]\n"+
+				"=== MeasurementTypeEnum Type\n\n"+
+				"This data type is derived from enum16.\n\n"+
+				"[options=\"header\",valign=\"middle\"]\n"+
+				"|===\n"+
+				"| Value | Name        | Summary | Conformance\n"+
+				"| 0    s| Unspecified |         | M\n"+
+				"|===\n\n"+
+				"== Attributes\n\n"+
+				"[options=\"header\",valign=\"middle\"]\n"+
+				"|===\n"+
+				"| ID     | Name     | Type                              | Constraint | Quality | Default | Access | Conformance\n"+
+				"| 0x0000 | MeasType | <<ref_LocalMeasurementTypeEnum>>  | all        |         | 0       | R V    | P, M\n"+
+				"|===\n"),
+	},
+		"errata:\n"+
+			"  src/app_clusters/EnergyCluster.adoc:\n"+
+			"    sdk:\n"+
+			"      types:\n"+
+			"        enums:\n"+
+			"          MeasurementTypeEnum:\n"+
+			"            force-global: true\n")
+
+	cluster := s.ClustersByName["Energy Test"]
+	if cluster == nil {
+		t.Fatal("Energy Test cluster not parsed")
+	}
+	var measAttr *matter.Field
+	for _, a := range cluster.Attributes {
+		if a.Name == "MeasType" {
+			measAttr = a
+			break
+		}
+	}
+	if measAttr == nil || measAttr.Type == nil {
+		t.Fatal("MeasType attribute not found")
+	}
+	globalEnum := measAttr.Type.Entity
+	refs, ok := s.DataTypeRefs.Get(globalEnum)
+	if !ok {
+		t.Fatalf("expected DataTypeRefs entry for global enum %v", globalEnum)
+	}
+	if _, hasField := refs.Load(measAttr); !hasField {
+		t.Errorf("expected DataTypeRefs for %v to include field referrer %v", globalEnum, measAttr)
+	}
+	if _, hasCluster := refs.Load(cluster); hasCluster {
+		t.Errorf("DataTypeRefs for %v unexpectedly includes cluster referrer %v", globalEnum, cluster)
+	}
+	if state := provisional.Check(s, globalEnum, globalEnum); state != provisional.StateAllDataTypeReferencesProvisional {
+		t.Errorf("provisional.Check(globalEnum) = %s, want %s", state, provisional.StateAllDataTypeReferencesProvisional)
+	}
+}
+
+func TestForceGlobalRemapsConstraintAndFallbackRefs(t *testing.T) {
+	s := parseTestSpec(t, map[string]string{
+		"src/data_model/Data-Model.adoc": "= Data Model\n\n" +
+			"== Data Types\n\n" +
+			"[[ref_MeasurementTypeEnum, MeasurementTypeEnum]]\n" +
+			"=== MeasurementTypeEnum Type\n\n" +
+			"This data type is derived from enum16.\n\n" +
+			"[options=\"header\",valign=\"middle\"]\n" +
+			"|===\n" +
+			"| Value | Name         | Summary | Conformance\n" +
+			"| 0    s| Unspecified  |         | M\n" +
+			"| 17   s| SoilMoisture |         | M\n" +
+			"|===\n\n" +
+			"[[ref_MeasurementStruct, MeasurementStruct]]\n" +
+			"=== MeasurementStruct Type\n\n" +
+			"[options=\"header\",valign=\"middle\"]\n" +
+			"|===\n" +
+			"| ID | Name  | Type   | Constraint | Quality | Default | Access | Conformance\n" +
+			"| 0  | Value | uint16 | all        |         | 0       |        | M\n" +
+			"|===\n",
+		"src/app_clusters/EnergyCluster.adoc": clusterDoc("Energy Test", "0x0406", "Base",
+			"== Data Types\n\n"+
+				"[[ref_LocalMeasurementTypeEnum, MeasurementTypeEnum]]\n"+
+				"=== MeasurementTypeEnum Type\n\n"+
+				"This data type is derived from enum16.\n\n"+
+				"[options=\"header\",valign=\"middle\"]\n"+
+				"|===\n"+
+				"| Value | Name        | Summary | Conformance\n"+
+				"| 0    s| Unspecified |         | M\n"+
+				"|===\n\n"+
+				"[[ref_LocalMeasurementStruct, MeasurementStruct]]\n"+
+				"=== MeasurementStruct Type\n\n"+
+				"[options=\"header\",valign=\"middle\"]\n"+
+				"|===\n"+
+				"| ID | Name  | Type   | Constraint | Quality | Default | Access | Conformance\n"+
+				"| 0  | Value | uint16 | all        |         | 0       |        | M\n"+
+				"|===\n\n"+
+				"== Attributes\n\n"+
+				"[options=\"header\",valign=\"middle\"]\n"+
+				"|===\n"+
+				"| ID     | Name                  | Type                              | Constraint                                    | Quality | Default      | Access | Conformance\n"+
+				"| 0x0000 | MeasType              | <<ref_LocalMeasurementTypeEnum>>  | min Unspecified                               |         | SoilMoisture | R V    | M\n"+
+				"| 0x0001 | FallbackLocalEnum     | <<ref_LocalMeasurementTypeEnum>>  | all                                           |         | Unspecified  | R V    | M\n"+
+				"| 0x0002 | RefConstraint         | uint16                            | min <<ref_LocalMeasurementTypeEnum>>.Unspecified |      | 0            | R V    | M\n"+
+				"| 0x0003 | StructAttr            | <<ref_LocalMeasurementStruct>>    | all                                           |         |              | R V    | M\n"+
+				"| 0x0004 | StructFieldConstraint | uint16                            | max <<ref_LocalMeasurementStruct>>.Value      |         | 0            | R V    | M\n"+
+				"|===\n"),
+	},
+		"errata:\n"+
+			"  src/app_clusters/EnergyCluster.adoc:\n"+
+			"    sdk:\n"+
+			"      types:\n"+
+			"        enums:\n"+
+			"          MeasurementTypeEnum:\n"+
+			"            force-global: true\n"+
+			"        structs:\n"+
+			"          MeasurementStruct:\n"+
+			"            force-global: true\n")
+
+	if len(s.Errors) != 0 {
+		t.Fatalf("unexpected spec errors: %v", s.Errors)
+	}
+
+	var globalEnum *matter.Enum
+	var globalStruct *matter.Struct
+	for entity := range s.GlobalObjects {
+		switch e := entity.(type) {
+		case *matter.Enum:
+			if e.Name == "MeasurementTypeEnum" {
+				globalEnum = e
+			}
+		case *matter.Struct:
+			if e.Name == "MeasurementStruct" {
+				globalStruct = e
+			}
+		}
+	}
+	if globalEnum == nil || globalStruct == nil {
+		t.Fatalf("expected global enum and struct, got enum=%v struct=%v", globalEnum, globalStruct)
+	}
+	var globalUnspecified, globalSoilMoisture *matter.EnumValue
+	for _, v := range globalEnum.Values {
+		switch v.Name {
+		case "Unspecified":
+			globalUnspecified = v
+		case "SoilMoisture":
+			globalSoilMoisture = v
+		}
+	}
+	var globalStructValue *matter.Field
+	for _, f := range globalStruct.Fields {
+		if f.Name == "Value" {
+			globalStructValue = f
+		}
+	}
+	if globalUnspecified == nil || globalSoilMoisture == nil || globalStructValue == nil {
+		t.Fatalf("missing expected global members: Unspecified=%v SoilMoisture=%v Value=%v", globalUnspecified, globalSoilMoisture, globalStructValue)
+	}
+
+	cluster := s.ClustersByName["Energy Test"]
+	if cluster == nil {
+		t.Fatal("Energy Test cluster not parsed")
+	}
+	attrs := make(map[string]*matter.Field)
+	for _, a := range cluster.Attributes {
+		attrs[a.Name] = a
+	}
+
+	unwrapConstraint := func(c constraint.Constraint) constraint.Constraint {
+		if set, ok := c.(constraint.Set); ok && len(set) == 1 {
+			return set[0]
+		}
+		return c
+	}
+
+	// MeasType: constraint "min Unspecified" -> global Unspecified; fallback "SoilMoisture" -> global SoilMoisture.
+	measType := attrs["MeasType"]
+	if measType == nil {
+		t.Fatal("MeasType attribute not found")
+	}
+	minCon, ok := unwrapConstraint(measType.Constraint).(*constraint.MinConstraint)
+	if !ok {
+		t.Fatalf("MeasType.Constraint type = %T, want *constraint.MinConstraint", measType.Constraint)
+	}
+	minID, ok := minCon.Minimum.(*constraint.IdentifierLimit)
+	if !ok {
+		t.Fatalf("MeasType.Constraint.Minimum type = %T, want *constraint.IdentifierLimit", minCon.Minimum)
+	}
+	if minID.Entity != globalUnspecified {
+		t.Errorf("MeasType min constraint Entity = %v (parent %v), want global Unspecified %v", minID.Entity, minID.Entity.Parent(), globalUnspecified)
+	}
+	fbID, ok := measType.Fallback.(*constraint.IdentifierLimit)
+	if !ok {
+		t.Fatalf("MeasType.Fallback type = %T, want *constraint.IdentifierLimit", measType.Fallback)
+	}
+	if fbID.Entity != globalSoilMoisture {
+		t.Errorf("MeasType fallback Entity = %v, want global SoilMoisture %v", fbID.Entity, globalSoilMoisture)
+	}
+
+	// FallbackLocalEnum: fallback "Unspecified" -> global Unspecified.
+	fbLocal := attrs["FallbackLocalEnum"]
+	if fbLocal == nil {
+		t.Fatal("FallbackLocalEnum attribute not found")
+	}
+	fbLocalID, ok := fbLocal.Fallback.(*constraint.IdentifierLimit)
+	if !ok {
+		t.Fatalf("FallbackLocalEnum.Fallback type = %T, want *constraint.IdentifierLimit", fbLocal.Fallback)
+	}
+	if fbLocalID.Entity != globalUnspecified {
+		t.Errorf("FallbackLocalEnum fallback Entity = %v (parent %v), want global Unspecified %v", fbLocalID.Entity, fbLocalID.Entity.Parent(), globalUnspecified)
+	}
+
+	// RefConstraint: "min <<ref_LocalMeasurementTypeEnum>>.Unspecified" -> global enum + global Unspecified.
+	refCon := attrs["RefConstraint"]
+	if refCon == nil {
+		t.Fatal("RefConstraint attribute not found")
+	}
+	refMin, ok := unwrapConstraint(refCon.Constraint).(*constraint.MinConstraint)
+	if !ok {
+		t.Fatalf("RefConstraint.Constraint type = %T, want *constraint.MinConstraint", refCon.Constraint)
+	}
+	refLim, ok := refMin.Minimum.(*constraint.ReferenceLimit)
+	if !ok {
+		t.Fatalf("RefConstraint.Constraint.Minimum type = %T, want *constraint.ReferenceLimit", refMin.Minimum)
+	}
+	if refLim.Entity != globalEnum {
+		t.Errorf("RefConstraint ref Entity = %v, want global MeasurementTypeEnum %v", refLim.Entity, globalEnum)
+	}
+	refField, ok := refLim.Field.(*constraint.IdentifierLimit)
+	if !ok || refField.Entity != globalUnspecified {
+		t.Errorf("RefConstraint ref Field = %v, want global Unspecified %v", refLim.Field, globalUnspecified)
+	}
+
+	// StructFieldConstraint: "max <<ref_LocalMeasurementStruct>>.Value" -> global struct + global Value field.
+	structCon := attrs["StructFieldConstraint"]
+	if structCon == nil {
+		t.Fatal("StructFieldConstraint attribute not found")
+	}
+	structMax, ok := unwrapConstraint(structCon.Constraint).(*constraint.MaxConstraint)
+	if !ok {
+		t.Fatalf("StructFieldConstraint.Constraint type = %T, want *constraint.MaxConstraint", structCon.Constraint)
+	}
+	structRef, ok := structMax.Maximum.(*constraint.ReferenceLimit)
+	if !ok {
+		t.Fatalf("StructFieldConstraint.Constraint.Maximum type = %T, want *constraint.ReferenceLimit", structMax.Maximum)
+	}
+	if structRef.Entity != globalStruct {
+		t.Errorf("StructFieldConstraint ref Entity = %v, want global MeasurementStruct %v", structRef.Entity, globalStruct)
+	}
+	structField, ok := structRef.Field.(*constraint.IdentifierLimit)
+	if !ok || structField.Entity != globalStructValue {
+		t.Errorf("StructFieldConstraint ref Field = %v, want global Value %v", structRef.Field, globalStructValue)
 	}
 }

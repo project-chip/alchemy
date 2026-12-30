@@ -202,9 +202,13 @@ func (p *patch) applyErrataLocality[T types.Entity](doc *asciidoc.Document, type
 				list = append(list, global)
 			}
 		} else if entry.ForceGlobal {
-			if internal.IsNil(global) && !internal.IsNil(local) {
+			if !internal.IsNil(local) {
 				list = slices.Delete(list, localIndex, localIndex+1)
-				p.spec.GlobalObjects[local] = doc
+				if internal.IsNil(global) {
+					p.spec.GlobalObjects[local] = doc
+				} else if p.forcedGlobal != nil {
+					p.forcedGlobal[local] = global
+				}
 			}
 		}
 	}

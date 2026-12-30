@@ -55,6 +55,9 @@ func addAtomicOperations(spec *spec.Specification, cluster *matter.Cluster) {
 		slog.Warn("Could not find AtomicResponse command")
 		return
 	}
+	if atomicRequest.Response != nil && atomicRequest.Response.Entity == nil {
+		atomicRequest.Response.Entity = atomicResponse
+	}
 	cluster.Commands = append(cluster.Commands, atomicRequest)
 	cluster.Commands = append(cluster.Commands, atomicResponse)
 	spec.ClusterRefs.Add(cluster, atomicRequest)
